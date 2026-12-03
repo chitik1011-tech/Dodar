@@ -11,7 +11,7 @@ const types = {'.html':'text/html','.mjs':'text/javascript','.js':'text/javascri
 const EXE = process.env.CHROME_BIN ||
   ['/usr/bin/google-chrome','/usr/bin/chromium','/usr/bin/chromium-browser'].find(existsSync);
 
-test('offline play, Stockfish response, hint and full review', { timeout: 125000 }, async () => {
+test('offline play, Stockfish response, hint and full review', { timeout: 180000 }, async () => {
   assert.ok(EXE, 'Chrome/Chromium browser must be installed to smoke-test the APK web UI');
   const server = createServer((req,res)=>{
     const pathname = new URL(req.url,'http://127.0.0.1').pathname;
@@ -40,12 +40,18 @@ test('offline play, Stockfish response, hint and full review', { timeout: 125000
     await page.screenshot({path:'/tmp/dodar-setup.png'});
     await page.locator('#botGrid [data-bot="lena"]').click();
     await page.locator('#pieceChoices [data-pieces="modern"]').click();
+    await page.locator('#modeChoices [data-mode="auto"]').click();
     await page.locator('#launchGameBtn').click();
     assert.equal(await page.locator('#setupScreen').isVisible(),false);
     assert.equal(await page.locator('#opponentName').innerText(),'Лена');
     const queen=page.locator('[data-square="d1"] img.piece');
     assert.match(await queen.getAttribute('src'),/^data:image\/svg\+xml/);
+    await page.waitForFunction(()=>!document.querySelector('#hintArrow').hasAttribute('hidden'),null,{timeout:45000});
+    assert.ok((await page.locator('#hintArrowPath').getAttribute('d')).includes(' L '));
+    assert.equal(await page.locator('#board .hint-from,#board .hint-to').count(),0);
+    await page.evaluate(()=>window._stableCell=document.querySelector('[data-square="e2"]'));
     await page.locator('[data-square="e2"]').click();
+    assert.equal(await page.evaluate(()=>window._stableCell===document.querySelector('[data-square="e2"]')),true);
     assert.equal(await page.locator('[data-square="e2"]').evaluate(e=>e.classList.contains('selected')),true);
     await page.locator('[data-square="e2"]').click();
     assert.equal(await page.locator('[data-square="e2"]').evaluate(e=>e.classList.contains('selected')),false);
@@ -60,15 +66,31 @@ test('offline play, Stockfish response, hint and full review', { timeout: 125000
       document.querySelectorAll('#moves .move-cell').length>=2 &&
       document.querySelector('#moves .move-cell:nth-child(3)')?.textContent?.trim().length>0,
       null,{timeout:50000});
+    await page.waitForFunction(()=>!document.querySelector('#hintArrow').hasAttribute('hidden'),null,{timeout:45000});
     await page.screenshot({path:'/tmp/dodar-game.png'});
+    await page.locator('#autoHintBtn').click();
+    assert.equal(await page.locator('#hintArrow').getAttribute('hidden'),'');
     await page.locator('#hintBtn').click();
-    await page.waitForFunction(()=>!document.querySelector('#hintArrow').hidden,null,{timeout:45000});
+    await page.waitForFunction(()=>!document.querySelector('#hintArrow').hasAttribute('hidden'),null,{timeout:45000});
     await page.locator('#reviewBtn').click();
     assert.equal(await page.locator('#reviewPanel').isVisible(),true);
+    assert.equal(await page.locator('#boardReviewControls').isVisible(),true);
+    assert.equal(await page.locator('#moveCursor').innerText(),'0 / 2');
+    assert.ok((await page.locator('#nextBtn').boundingBox()).y<780);
+    await page.locator('#nextBtn').click();
+    assert.equal(await page.locator('#moveCursor').innerText(),'1 / 2');
+    await page.locator('#prevBtn').click();
+    assert.equal(await page.locator('#moveCursor').innerText(),'0 / 2');
     await page.waitForFunction(()=>document.querySelector('#reviewProgress').textContent.includes('Готово:'),
       null,{timeout:50000});
     assert.notEqual(await page.locator('#whiteAccuracy').innerText(),'—');
     assert.ok(await page.locator('#reviewStats .review-stat-row').count()>0);
+    await page.locator('#nextBtn').click();
+    assert.equal(await page.locator('#moveCursor').innerText(),'1 / 2');
+    assert.ok(await page.locator('#hintArrow').getAttribute('hidden')===null || await page.locator('#playedArrow').getAttribute('hidden')===null);
+    assert.equal(await page.locator('#board .hint-from,#board .hint-to').count(),0);
+    await page.locator('#lastBtn').click();
+    assert.equal(await page.locator('#moveCursor').innerText(),'2 / 2');
     await page.locator('#reviewRetryBtn').click();
     assert.equal(await page.locator('#reviewMove').innerText(),'Найди лучший ход');
     await page.screenshot({path:'/tmp/dodar-smoke.png',fullPage:true});
