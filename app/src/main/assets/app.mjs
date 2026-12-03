@@ -88,11 +88,13 @@ function syncForm() {
 }
 
 function readForm() {
+  const priorMode=settings.hintMode;
   settings.version = $('engineVersion').value;
   settings.color = $('playColor').value;
   settings.level = Number($('levelInput').value);
   settings.hintMode = $('hintMode').value;
   settings.thinkTime = Number($('thinkTime').value);
+  if(priorMode!==settings.hintMode){hint=null;failedAutoHint=null;if(hintPending){hintPending=null;engine.cancel();}}
   $('levelLabel').textContent = settings.level + ' / 10';
   persist();
   refresh();
@@ -328,11 +330,15 @@ function refresh() {
   $('playerTurn').textContent=checkTurn()?'Твой ход':'';
   $('opponentTurn').textContent=!analysisOn && !chess.isGameOver() && chess.turn()!==myColor?'Думает…':'';
   const hintsOff=settings.hintMode==='off';
-  $('hintBtn').disabled=analysisOn || !checkTurn() || hintsOff || (settings.hintMode==='once' && hintUsed);
-  $('hintBtn').textContent=settings.hintMode==='once'?'✦ Одна подсказка':'✦ Подсказка';
+  $('hintBtn').disabled=analysisOn || !checkTurn() || hintsOff || !!hintPending || (settings.hintMode==='once' && hintUsed);
+  $('hintBtn').textContent=settings.hintMode==='once'?'Одна подсказка':'Подсказка';
+  $('autoHintBtn').setAttribute('aria-pressed',String(settings.hintMode==='auto'));
+  $('autoHintBtn').disabled=analysisOn;
   $('undoBtn').disabled=analysisOn || !chess.history().length;
   $('reviewBtn').disabled=!chess.history().length;
   $('reviewPanel').hidden=!analysisOn;
+  $('boardReviewControls').hidden=!analysisOn;
+  document.body.classList.toggle('review-mode',analysisOn);
   $('navGameBtn').classList.toggle('active',!analysisOn);
   $('navReviewBtn').classList.toggle('active',analysisOn);
   $('reviewBtn').textContent=analysisOn?'Разбор открыт':'Разбор';
@@ -341,12 +347,19 @@ function refresh() {
     renderReview();
   } else if (hint && hint.fen===chess.fen()){
     $('hintDescription').textContent='Совет движка: '+hint.move.slice(0,2)+' → '+hint.move.slice(2,4)+'.';
+  } else if(hintPending) {
+    $('hintDescription').textContent='Считаю лучший ход…';
+  } else if(settings.hintMode==='auto'){
+    $('hintDescription').textContent=checkTurn()?'Авто: ищу лучший ход':'Авто: стрелка появится после хода бота';
   } else if (hintsOff) {
     $('hintDescription').textContent='Подсказки отключены.';
   } else if(settings.hintMode==='once'){
     $('hintDescription').textContent=hintUsed?'Единственная подсказка использована.':'Доступна одна подсказка за партию.';
   } else {
     $('hintDescription').textContent='Можно запросить сколько угодно подсказок.';
+  }
+  if(settings.hintMode==='auto'&&checkTurn()&&!hintPending&&hint?.fen!==chess.fen()&&failedAutoHint!==chess.fen()){
+    queueMicrotask(()=>{if($('setupScreen').hidden)void requestHint(true);});
   }
 }
 
@@ -384,7 +397,8 @@ function attemptMove(from,to,piece='q') {
   }
   if(!move){toast('Недопустимый ход');return;}
   selected=null;
-  hint=null;
+  hint=null;failedAutoHint=null;
+  if(hintPending){hintPending=null;engine.cancel();}
   lastMove=move;
   generation++;
   hidePromotion();
@@ -480,28 +494,26 @@ async function makeEngineMove(gen) {
   }
 }
 
-async function requestHint() {
-  if(!checkTurn() || settings.hintMode==='off')return;
-  if(settings.hintMode==='once' && hintUsed)return;
-  const fen=chess.fen();
-  const gen=generation;
-  if(settings.hintMode==='once'){
-    hintUsed=true;
-    persist();
-  }
-  $('hintBtn').disabled=true;
-  $('hintDescription').textContent='Считаю лучший ход…';
-  try {
-    const result=await engine.search(fen, {
-      version:settings.version,level:10,ms:Math.max(350,settings.thinkTime)
-    });
-    if(gen!==generation || analysisOn || result.cancelled || chess.fen()!==fen)return;
-    if(!result.move)throw new Error('Нет подходящего хода');
+async function requestHint(automatic=false){
+  if(!checkTurn()||settings.hintMode==='off'||hintPending)return;
+  if(automatic&&(settings.hintMode!=='auto'||hint?.fen===chess.fen()||failedAutoHint===chess.fen()||!$('setupScreen').hidden))return;
+  if(settings.hintMode==='once'&&hintUsed)return;
+  const fen=chess.fen(),gen=generation,token={fen,gen};
+  hintPending=token;refresh();
+  try{
+    const result=await engine.search(fen,{version:settings.version,level:10,ms:Math.max(500,settings.thinkTime)});
+    if(hintPending!==token||gen!==generation||analysisOn||result.cancelled||chess.fen()!==fen)return;
+    if(!result.move)throw Error('Нет подходящего хода');
     hint={fen,move:result.move};
-  } catch(error){
-    if(gen===generation)toast('Подсказка: '+error.message);
+    if(settings.hintMode==='once'){hintUsed=true;persist();}
+  }catch(error){
+    if(hintPending===token&&gen===generation){
+      failedAutoHint=fen;
+      if(!automatic)toast('Подсказка: '+error.message);
+    }
+  }finally{
+    if(hintPending===token){hintPending=null;if(gen===generation)refresh();}
   }
-  if(gen===generation)refresh();
 }
 
 function newGame(){
@@ -513,7 +525,7 @@ function newGame(){
   initialFen=chess.fen();
   myColor=settings.color==='random'?(Math.random()<.5?'w':'b'):settings.color;
   flipped=myColor==='b';
-  selected=null;lastMove=null;hint=null;hintUsed=false;
+  selected=null;lastMove=null;hint=null;hintUsed=false;hintPending=null;failedAutoHint=null;
   busy=false;analysisOn=false;analyzing=false;report=null;viewIndex=0;retryChess=null;showBestArrow=false;
   $('settingsDetails').open=false;
   $('progressBar').style.width='0%';
@@ -528,7 +540,7 @@ function undo(){
   if(analysisOn)return;
   generation++;
   engine.cancel();
-  hint=null;selected=null;busy=false;
+  hint=null;hintPending=null;failedAutoHint=null;selected=null;busy=false;
   if(chess.history().length)chess.undo();
   if(chess.history().length && chess.turn()!==myColor)chess.undo();
   const all=chess.history({verbose:true});
@@ -556,14 +568,15 @@ function enterReview(){
   selected=null;
   analysisOn=true;
   analyzing=false;
-  retryChess=null;showBestArrow=false;
+  retryChess=null;showBestArrow=false;hintPending=null;failedAutoHint=null;
   analysisToken++;
   const {history,positions}=buildPositions();
   report={history,positions,scores:Array(positions.length).fill(null),
     best:Array(positions.length).fill(null),second:Array(positions.length).fill(null),
     rows:[],complete:false};
-  viewIndex=positions.length-1;
+  viewIndex=0;
   refresh();
+  window.scrollTo({top:0,behavior:'smooth'});
   void analyzeGame();
 }
 
@@ -574,7 +587,7 @@ function leaveReview(){
   analyzing=false;
   retryChess=null;showBestArrow=false;
   report=null;
-  hint=null;
+  hint=null;failedAutoHint=null;hintPending=null;
   refresh();
   if(!chess.isGameOver() && chess.turn()!==myColor)void makeEngineMove(generation);
 }
@@ -861,7 +874,7 @@ $('navGameBtn').addEventListener('click',()=>{
 });
 $('navReviewBtn').addEventListener('click',()=>{
   if(!analysisOn)enterReview();
-  if(analysisOn)$('reviewPanel').scrollIntoView({behavior:'smooth',block:'start'});
+  if(analysisOn)window.scrollTo({top:0,behavior:'smooth'});
 });
 $('engineVersion').addEventListener('change',readForm);
 $('playColor').addEventListener('change',readForm);
@@ -870,6 +883,12 @@ $('thinkTime').addEventListener('change',readForm);
 $('levelInput').addEventListener('input',readForm);
 $('undoBtn').addEventListener('click',undo);
 $('hintBtn').addEventListener('click',()=>void requestHint());
+$('autoHintBtn').addEventListener('click',()=>{
+  settings.hintMode=settings.hintMode==='auto'?'all':'auto';
+  hint=null;failedAutoHint=null;
+  if(hintPending){hintPending=null;engine.cancel();}
+  syncForm();persist();refresh();
+});
 $('flipBtn').addEventListener('click',()=>{flipped=!flipped;refresh();});
 $('reviewBtn').addEventListener('click',()=>analysisOn?leaveReview():enterReview());
 $('exitReviewBtn').addEventListener('click',leaveReview);
@@ -936,6 +955,7 @@ loadSaved();
 syncForm();
 const botMenu=initializeBotMenu({
   settings,
+  onClose(){refresh();},
   onStart(choice){
     Object.assign(settings,{
       botId:choice.botId,
