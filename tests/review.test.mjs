@@ -71,3 +71,36 @@ test('UCI engine captures second principal variation',async()=>{
   assert.equal(answer.alternatives.length,2);
   assert.equal(answer.alternatives[1].score,-60);
 });
+
+
+test('large errors are not hidden by saturated winning chances',()=>{
+  const move={from:'d1',to:'h5',san:'Qh5'};
+  const row=classifyMove({before:1200,after:600,mover:'w',move,bestMove:'e2e4'});
+  assert.equal(row.label.css,'blunder');
+  assert.ok(averageAccuracy([{mover:'w',...row}], 'w')<10);
+});
+test('repeated serious errors lower accuracy rather than inflate it',()=>{
+  const best={mover:'w',exactBest:true,loss:0,expectedLoss:0};
+  const poor={mover:'w',loss:300,expectedLoss:.24};
+  assert.ok(averageAccuracy([best,best,best,poor,poor],'w')<45);
+  assert.equal(averageAccuracy([{...best,forced:true}],'w'),null);
+});
+test('unknown black scores are not misread as zero',()=>{
+  assert.equal(expectedLoss(null,20,'b'),null);
+  const rating=classifyMove({before:0,after:0,mover:'b',move:{from:'e7',to:'e5'},bestMove:'e7e5',secondBest:null});
+  assert.equal(rating.label.css,'best');
+});
+test('played move restriction is passed to the UCI search',async()=>{
+  const engine=new LocalEngine(),commands=[];
+  engine.boot=async()=>{};
+  engine.send=line=>{
+    commands.push(line);
+    if(line.startsWith('go ')){
+      engine.handle('info depth 10 score cp 20 pv e2e4');
+      engine.handle('bestmove e2e4');
+    }
+  };
+  const result=await engine.search('fake',{ms:750,searchMove:'e2e4'});
+  assert.ok(commands.includes('go movetime 750 searchmoves e2e4'));
+  assert.equal(result.score,20);
+});
