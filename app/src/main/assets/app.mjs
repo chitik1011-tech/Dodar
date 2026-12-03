@@ -1,6 +1,6 @@
 import { Chess } from './vendor/chess.mjs';
 import { LocalEngine } from './engine.mjs';
-import { whiteScore, centipawnLoss, labelForLoss, averageAccuracy, toPoints } from './review.mjs';
+import { whiteScore, classifyMove, averageAccuracy, countMoves, keyMoments, explanationFor, REVIEW_CATEGORIES, toPoints } from './review.mjs';
 
 const $ = id => document.getElementById(id);
 const FILES = 'abcdefgh';
@@ -29,6 +29,9 @@ let analyzing = false;
 let analysisToken = 0;
 let report = null;
 let viewIndex = 0;
+let showBestArrow = false;
+let retryChess = null;
+let retryTarget = 0;
 let lastMove = null;
 let importActive = false;
 let toastTimer = null;
@@ -121,6 +124,7 @@ function pointFor(square) {
 }
 
 function displayChess() {
+  if (retryChess) return retryChess;
   if (!analysisOn || !report) return chess;
   return new Chess(report.positions[viewIndex] || initialFen);
 }
@@ -145,12 +149,12 @@ function setArrow(uci) {
 
 function renderBoard() {
   const game = displayChess();
-  const active = analysisOn ? null : selected;
-  const legal = active && checkTurn()
+  const active = retryChess ? selected : (analysisOn ? null : selected);
+  const legal = active && (retryChess || checkTurn())
     ? game.moves({square:active,verbose:true}).map(move => move.to)
     : [];
   const visibleHint = analysisOn
-    ? (report?.best?.[viewIndex] || null)
+    ? (!retryChess && showBestArrow ? (report?.best?.[viewIndex] || null) : null)
     : (hint?.fen === chess.fen() ? hint.move : null);
   const from = visibleHint?.slice(0,2);
   const to = visibleHint?.slice(2,4);
@@ -172,7 +176,9 @@ function renderBoard() {
       const cell = document.createElement('button');
       cell.type='button';
       cell.className = 'square ' + ((row+col)%2===0 ? 'light' : 'dark');
-      if(lastMove && !analysisOn && (lastMove.from===sq || lastMove.to===sq)) cell.classList.add('last');
+      const selectedMove = analysisOn && !retryChess && viewIndex > 0
+        ? report?.history?.[viewIndex-1] : lastMove;
+      if(selectedMove && (selectedMove.from===sq || selectedMove.to===sq)) cell.classList.add('last');
       if(active===sq) cell.classList.add('selected');
       if(legal.includes(sq)) {
         cell.classList.add('possible');
@@ -189,6 +195,15 @@ function renderBoard() {
         glyph.className='piece '+(piece.color==='w'?'white':'black');
         glyph.textContent=PIECES[piece.color][piece.type];
         cell.appendChild(glyph);
+      }
+      if (analysisOn && !retryChess && viewIndex > 0 &&
+          report?.history?.[viewIndex-1]?.to === sq && report?.rows?.[viewIndex-1]?.label) {
+        const rating = report.rows[viewIndex-1].label;
+        const badge = document.createElement('span');
+        badge.className = 'review-badge ' + rating.css;
+        badge.textContent = rating.mark;
+        badge.setAttribute('aria-label',rating.text);
+        cell.appendChild(badge);
       }
       if(col===0){
         const label=document.createElement('span');
@@ -234,12 +249,12 @@ function renderHistory() {
         if(analysisOn && viewIndex===moveIndex+1)cell.classList.add('active');
         if(analysisOn && report?.rows?.[moveIndex]){
           const mark=document.createElement('span');
-          mark.className='mark';
+          mark.className='mark ' + report.rows[moveIndex].label.css;
           mark.textContent=' '+report.rows[moveIndex].label.mark;
           cell.appendChild(mark);
         }
         cell.dataset.ply=String(moveIndex+1);
-        cell.addEventListener('click',()=>{if(analysisOn){viewIndex=moveIndex+1;refresh();}});
+        cell.addEventListener('click',()=>{if(analysisOn){retryChess=null;showBestArrow=false;viewIndex=moveIndex+1;refresh();}});
       }
       row.appendChild(cell);
     }
@@ -297,6 +312,23 @@ function hidePromotion() {
 }
 
 function attemptMove(from,to,piece='q') {
+  if(retryChess) {
+    let move;
+    try { move=retryChess.move({from,to,promotion:piece}); }
+    catch { toast('Недопустимый ход'); return; }
+    if (!move) return;
+    const played=move.from+move.to+(move.promotion||'');
+    const best=report?.best?.[retryTarget-1];
+    const accurate=Boolean(best && best===played);
+    retryChess=null;
+    selected=null;
+    viewIndex=retryTarget;
+    hidePromotion();
+    toast(!best ? 'Ход сделан. Движок ещё считает вариант.' :
+      accurate ? 'Верно! Это лучший ход движка.' : 'Есть продолжение сильнее. Нажми «Показать лучший».');
+    refresh();
+    return;
+  }
   if(!checkTurn()) return;
   let move;
   try {
@@ -324,7 +356,7 @@ function showPromotion(from,to) {
   for(const name of ['q','r','b','n']){
     const b=document.createElement('button');
     b.type='button';
-    b.textContent=PIECES[myColor][name];
+    b.textContent=PIECES[retryChess?.turn() || myColor][name];
     b.title=name.toUpperCase();
     b.addEventListener('click',()=>attemptMove(from,to,name));
     choices.appendChild(b);
@@ -333,15 +365,17 @@ function showPromotion(from,to) {
 }
 
 function selectSquare(sq) {
-  if(!checkTurn()) return;
-  const piece=chess.get(sq);
-  if(piece && piece.color===myColor){
+  if(!retryChess && !checkTurn()) return;
+  const game=retryChess || chess;
+  const playingColor=retryChess ? game.turn() : myColor;
+  const piece=game.get(sq);
+  if(piece && piece.color===playingColor){
     selected=selected===sq?null:sq;
     refresh();
     return;
   }
   if(!selected)return;
-  const candidates=chess.moves({square:selected,verbose:true}).filter(m=>m.to===sq);
+  const candidates=game.moves({square:selected,verbose:true}).filter(m=>m.to===sq);
   if(!candidates.length) {
     selected=null;
     refresh();
@@ -415,7 +449,7 @@ function newGame(){
   myColor=settings.color==='random'?(Math.random()<.5?'w':'b'):settings.color;
   flipped=myColor==='b';
   selected=null;lastMove=null;hint=null;hintUsed=false;
-  busy=false;analysisOn=false;analyzing=false;report=null;viewIndex=0;
+  busy=false;analysisOn=false;analyzing=false;report=null;viewIndex=0;retryChess=null;showBestArrow=false;
   $('settingsDetails').open=false;
   $('progressBar').style.width='0%';
   persist();
@@ -455,10 +489,12 @@ function enterReview(){
   selected=null;
   analysisOn=true;
   analyzing=false;
+  retryChess=null;showBestArrow=false;
   analysisToken++;
   const {history,positions}=buildPositions();
   report={history,positions,scores:Array(positions.length).fill(null),
-    best:Array(positions.length).fill(null),rows:[],complete:false};
+    best:Array(positions.length).fill(null),second:Array(positions.length).fill(null),
+    rows:[],complete:false};
   viewIndex=positions.length-1;
   refresh();
   void analyzeGame();
@@ -469,6 +505,7 @@ function leaveReview(){
   engine.cancel();
   analysisOn=false;
   analyzing=false;
+  retryChess=null;showBestArrow=false;
   report=null;
   hint=null;
   refresh();
@@ -476,14 +513,15 @@ function leaveReview(){
 }
 
 function sacrificeAfter(fen,move) {
-  if(move.piece==='p' || move.piece==='k')return false;
+  if(move.piece==='p' || move.piece==='k' ||
+     VALUE[move.piece] - (move.captured ? VALUE[move.captured] : 0) < 2)return false;
   const board=new Chess(fen);
   try {
     board.move({from:move.from,to:move.to,promotion:move.promotion||'q'});
     const dangerous=board.moves({verbose:true}).some(m =>
       m.to===move.to && m.captured===move.piece &&
       VALUE[m.piece] < VALUE[move.piece] &&
-      VALUE[move.captured || 'p'] <= VALUE[m.piece]);
+      m.color !== move.color);
     return dangerous;
   }catch{return false;}
 }
