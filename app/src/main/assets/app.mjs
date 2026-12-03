@@ -550,10 +550,10 @@ async function makeEngineMove(gen) {
       await new Promise(resolve=>setTimeout(resolve,settings.time===60?90:220+Math.floor(Math.random()*250)));
     }
     if(gen!==generation || analysisOn || chess.fen()!==fen||checkFlag())return;
-    const moveAt=clock.now();
-    if(clock.tick(moveAt)){checkFlag();return;}
     const picked=selectBotMove(chess,bot.elo,candidate);
     if(!picked)throw new Error('Бот не нашёл легальный ход');
+    const moveAt=clock.now();
+    if(clock.tick(moveAt)){checkFlag();return;}
     const move=chess.move({
       from:picked.from,to:picked.to,promotion:picked.promotion||'q'
     });
