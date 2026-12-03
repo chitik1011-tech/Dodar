@@ -331,10 +331,12 @@ function renderClocks(){
     node.classList.toggle('clock-low',clock.remaining(color)<=10000);
   }
 }
+let announcedFlag=null;
 function checkFlag(){
-  const before=clock.flag;clock.tick();
+  clock.tick();
   if(!clock.flag)return false;
-  if(!before){
+  if(announcedFlag!==clock.flag){
+    announcedFlag=clock.flag;
     generation++;engine.cancel();hintPending=null;hint=null;busy=false;selected=null;
     hidePromotion();persist();refresh();toast(statusText());
   }
@@ -372,6 +374,8 @@ function refresh() {
     $('opponentAvatar').dataset.bot=avatarKey;
   }
   $('playerName').textContent=isFriend()?colorName(bottom):'Ты';
+  const playerAvatar=document.querySelector('.avatar.human');
+  if(playerAvatar)playerAvatar.textContent=(isFriend()?bottom:myColor)==='w'?'♔':'♚';
   document.body.classList.remove('board-theme-green','board-theme-blue','board-theme-brown');
   document.body.classList.add('board-theme-'+(settings.board||'green'));
   $('playerSub').textContent=isFriend()?'Игрок на этом телефоне':myColor==='w'?'Белые фигуры':'Чёрные фигуры';
@@ -443,6 +447,7 @@ function attemptMove(from,to,piece='q') {
   }
   if(checkFlag()||!checkTurn()) return;
   const moveAt=clock.now();
+  if(clock.tick(moveAt)){checkFlag();return;}
   let move;
   try {
     move=chess.move({from,to,promotion:piece});
@@ -532,6 +537,7 @@ async function makeEngineMove(gen) {
     }
     if(gen!==generation || analysisOn || chess.fen()!==fen||checkFlag())return;
     const moveAt=clock.now();
+    if(clock.tick(moveAt)){checkFlag();return;}
     const picked=selectBotMove(chess,bot.elo,candidate);
     if(!picked)throw new Error('Бот не нашёл легальный ход');
     const move=chess.move({
@@ -582,7 +588,7 @@ function newGame(){
   chess=new Chess();
   initialFen=chess.fen();
   myColor=isFriend()?'w':settings.color==='random'?(Math.random()<.5?'w':'b'):settings.color;
-  clock.reset(settings.time);clock.start(chess.turn());
+  announcedFlag=null;clock.reset(settings.time);clock.start(chess.turn());
   flipped=myColor==='b';
   selected=null;lastMove=null;hint=null;hintUsed=false;hintPending=null;failedAutoHint=null;
   busy=false;analysisOn=false;analyzing=false;report=null;viewIndex=0;retryChess=null;showBestArrow=false;
@@ -596,7 +602,7 @@ function newGame(){
 }
 
 function undo(){
-  if(analysisOn||clock.flag)return;
+  if(analysisOn||checkFlag())return;
   generation++;
   engine.cancel();
   hint=null;hintPending=null;failedAutoHint=null;selected=null;busy=false;
@@ -623,7 +629,7 @@ function buildPositions(){
 
 function enterReview(){
   if(!chess.history().length){toast('Сначала сыграй партию');return;}
-  clock.pause();persist();
+  checkFlag();clock.pause();persist();
   generation++;
   engine.cancel();
   busy=false;
@@ -854,7 +860,7 @@ function loadPgn(){
   generation++;
   engine.cancel();
   chess=newChess;
-  settings.time=0;clock.reset(0);
+  settings.time=0;announcedFlag=null;clock.reset(0);
   const headers=chess.getHeaders();
   initialFen=headers.FEN||new Chess().fen();
   myColor='w';flipped=false;
@@ -1035,7 +1041,7 @@ loadSaved();
 syncForm();
 const botMenu=initializeBotMenu({
   settings,
-  onClose(){refresh();},
+  onClose(){if(!analysisOn&&!clock.flag&&!chess.isGameOver())clock.start(chess.turn());refresh();},
   onStart(choice){
     Object.assign(settings,{
       botId:choice.botId,
