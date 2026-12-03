@@ -40,3 +40,10 @@ Vector pieces are bundled directly with the source so they work without network 
 - Licensing metadata: [Lichess COPYING.md](https://github.com/lichess-org/lila/blob/master/COPYING.md). SVG source code is embedded in `pieces-classic.mjs` and `pieces-modern.mjs` respectively.
 
 Chess.com and its marks, bot portraits, proprietary art, and game-review algorithms are not copied; Dodar is not affiliated with Chess.com. The UI follows familiar bot-selection and chessboard interaction patterns.
+
+## Review and coaching v4
+
+- **Auto** coaching mode is available in setup and in-game: the full-strength local engine automatically displays a green arrow for the player's turn; stale results are discarded when a move is made or review starts. It does not play moves for the user.
+- Persistent board cells and piece images, compositor-based dragging, and eased movement transitions reduce abrupt redraws.
+- Game review starts at the initial position; previous/next/first/last controls and a brief explanation are directly beneath the board. Green arrows show the best move and orange arrows show the move actually played. Review does not require scrolling down to statistics to navigate.
+- Analysis compares the best and played moves from the same root position, using Stockfish's restricted `searchmoves` when required. The accuracy metric combines centipawn and expected-score loss, with arithmetic/harmonic aggregation and forced moves excluded. This is intentionally a stricter independent approximation, not Chess.com CAPS2; there is no guarantee of identical percentages. The expected-score accuracy transform is adapted from [Lichess's public accuracy documentation](https://lichess.org/page/accuracy).
