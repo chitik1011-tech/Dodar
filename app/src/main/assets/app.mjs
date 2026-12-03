@@ -1,5 +1,6 @@
 import { Chess } from './vendor/chess.mjs';
 import { LocalEngine } from './engine.mjs';
+import { ChessClock, validTime, formatClock } from './clock.mjs';
 import { BOTS, BOT_GROUPS, botById, levelForElo, selectBotMove } from './bots.mjs';
 import { CLASSIC_PIECES } from './pieces-classic.mjs';
 import { MODERN_PIECES } from './pieces-modern.mjs';
@@ -13,10 +14,17 @@ const pieceUrl = (color,type) => (PIECES[settings.pieces] || PIECES.classic)[col
 const VALUE = {p:1,n:3,b:3,r:5,q:9,k:100};
 const STORAGE = 'dodar-chess-save-v1';
 const DEFAULTS = {version:'19',color:'w',level:1,hintMode:'all',thinkTime:350,
-  botId:'tim',pieces:'classic',board:'green'};
+  botId:'tim',pieces:'classic',board:'green',match:'bot',time:0,friendCoach:false};
 const engine = new LocalEngine();
 
 let settings = {...DEFAULTS};
+const clock = new ChessClock();
+const isFriend=()=>settings.match==='friend';
+const activeColor=()=>isFriend()?chess.turn():myColor;
+const autoCoach=()=>isFriend()?settings.friendCoach:settings.hintMode==='auto';
+const hintsAllowed=()=>isFriend()?settings.friendCoach:settings.hintMode!=='off';
+const other=c=>c==='w'?'b':'w';
+const colorName=c=>c==='w'?'Белые':'Чёрные';
 let chess = new Chess();
 let initialFen = chess.fen();
 let myColor = 'w';
@@ -73,7 +81,7 @@ function saved() {
 function persist() {
   try {
     localStorage.setItem(STORAGE, JSON.stringify({
-      settings, pgn:chess.pgn(), initialFen, myColor, hintUsed
+      settings, pgn:chess.pgn(), initialFen, myColor, hintUsed,clock:clock.snapshot(),flipped
     }));
   } catch { /* Storage is optional. */ }
 }
@@ -107,7 +115,9 @@ function loadSaved() {
   initialFen = data.initialFen || new Chess().fen();
   myColor = data.myColor === 'b' ? 'b' : 'w';
   hintUsed = !!data.hintUsed;
-  flipped = myColor === 'b';
+  flipped = typeof data.flipped==='boolean'?data.flipped:myColor==='b';
+  settings.time=validTime(settings.time);
+  clock.restore(data.clock,settings.time);
   if (data.pgn) {
     try {
       chess.loadPgn(data.pgn);
@@ -123,7 +133,7 @@ function loadSaved() {
 }
 
 function checkTurn() {
-  return !analysisOn && !busy && !chess.isGameOver() && chess.turn() === myColor;
+  return !analysisOn && !busy && !clock.flag && !chess.isGameOver() && (isFriend() || chess.turn() === myColor);
 }
 
 function squareFor(row,col) {
@@ -184,7 +194,11 @@ function renderBoard(){
       if(best===playedArrow){bestArrow=best;playedArrow=null;}
       else if(best)bestArrow=best;
     }else bestArrow=report.best[0];
-  }else if(!analysisOn&&hint?.fen===fen&&settings.hintMode!=='off')bestArrow=hint.move;
+  }else if(!analysisOn&&!isFriend()&&hint?.fen===fen&&hintsAllowed())bestArrow=hint.move;
+  const corner=$('cornerHint');
+  const cornerMove=isFriend()&&settings.friendCoach&&!analysisOn&&!clock.flag&&hint?.fen===fen?hint.move:null;
+  corner.hidden=!cornerMove;
+  corner.textContent=cornerMove?'Совет: '+cornerMove.slice(0,2)+'–'+cornerMove.slice(2,4)+(cornerMove[4]?'='+cornerMove[4].toUpperCase():''):'';
   let king=null;
   if(game.isCheck())for(const file of FILES)for(let rank=1;rank<=8;rank++){
     const sq=file+rank,p=game.get(sq);
@@ -206,7 +220,7 @@ function renderBoard(){
     }
     board.replaceChildren(frag);
   }
-  const animate=Boolean(oldFen&&oldFen!==fen&&sameOrientation&&
+  const animate=Boolean(settings.time!==60&&oldFen&&oldFen!==fen&&sameOrientation&&
     !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   let motion=null;
   if(animate&&currentMove&&!analysisOn)motion={from:currentMove.from,to:currentMove.to};
@@ -301,40 +315,78 @@ function renderHistory() {
   container.replaceChildren(frag);
 }
 
+function timedResult(){
+  if(!clock.flag)return null;
+  const winner=other(clock.flag);
+  const pieces=chess.board().flat().filter(p=>p?.color===winner&&p.type!=='k');
+  if(!pieces.length)return 'Ничья · у соперника только король';
+  return colorName(winner)+' победили по времени';
+}
+function renderClocks(){
+  const bottom=flipped?'b':'w',top=other(bottom);
+  for(const [id,color] of [['topClock',top],['bottomClock',bottom]]){
+    const node=$(id);node.hidden=!clock.seconds||analysisOn;
+    node.textContent=formatClock(clock.remaining(color));
+    node.classList.toggle('clock-active',clock.running===color&&!analysisOn);
+    node.classList.toggle('clock-low',clock.remaining(color)<=10000);
+  }
+}
+function checkFlag(){
+  const before=clock.flag;clock.tick();
+  if(!clock.flag)return false;
+  if(!before){
+    generation++;engine.cancel();hintPending=null;hint=null;busy=false;selected=null;
+    hidePromotion();persist();refresh();toast(statusText());
+  }
+  return true;
+}
 function statusText() {
   if (analysisOn) return 'Разбор партии · ход ' + viewIndex + ' из ' + chess.history().length;
-  if (chess.isCheckmate()) return (chess.turn()===myColor ? 'Поражение' : 'Победа') + ' · Мат!';
+  if (clock.flag) return timedResult();
+  if (chess.isCheckmate()) return (isFriend()?colorName(other(chess.turn()))+' победили':chess.turn()===myColor?'Поражение':'Победа') + ' · Мат!';
   if (chess.isStalemate()) return 'Ничья · Пат';
   if (chess.isThreefoldRepetition()) return 'Ничья · Повторение позиции';
   if (chess.isInsufficientMaterial()) return 'Ничья · Недостаточно материала';
   if (chess.isDraw()) return 'Ничья';
+  if(isFriend())return (chess.isCheck()?'Шах! · ':'')+'Ход: '+colorName(chess.turn());
   if (busy) return botById(settings.botId).name+' думает…';
   if (chess.isCheck()) return 'Шах! ' + (checkTurn() ? 'Защищай короля' : 'Ход бота');
   return checkTurn() ? 'Твой ход' : 'Ход бота';
 }
 
 function refresh() {
+  document.body.classList.toggle('bullet-mode',settings.time===60);
+  document.body.classList.toggle('friend-mode',isFriend());
   renderBoard();
   renderHistory();
+  renderClocks();
   $('gameStatus').textContent=statusText();
   const rival=botById(settings.botId);
-  $('opponentName').textContent=rival.name;
-  $('opponentSub').textContent=rival.elo+' · '+rival.group;
-  if($('opponentAvatar').dataset.bot!==rival.id){
-    $('opponentAvatar').replaceChildren(portraitFor(rival));
-    $('opponentAvatar').dataset.bot=rival.id;
+  const bottom=flipped?'b':'w',top=other(bottom);
+  $('opponentName').textContent=isFriend()?colorName(top):rival.name;
+  $('opponentSub').textContent=isFriend()?'Игрок на этом телефоне':rival.elo+' · '+rival.group;
+  const avatarKey=isFriend()?'friend-'+top:rival.id;
+  if($('opponentAvatar').dataset.bot!==avatarKey){
+    if(isFriend())$('opponentAvatar').textContent=top==='w'?'♔':'♚';
+    else $('opponentAvatar').replaceChildren(portraitFor(rival));
+    $('opponentAvatar').dataset.bot=avatarKey;
   }
+  $('playerName').textContent=isFriend()?colorName(bottom):'Ты';
   document.body.classList.remove('board-theme-green','board-theme-blue','board-theme-brown');
   document.body.classList.add('board-theme-'+(settings.board||'green'));
-  $('playerSub').textContent=myColor==='w'?'Белые фигуры':'Чёрные фигуры';
-  $('playerTurn').textContent=checkTurn()?'Твой ход':'';
-  $('opponentTurn').textContent=!analysisOn && !chess.isGameOver() && chess.turn()!==myColor?'Думает…':'';
-  const hintsOff=settings.hintMode==='off';
-  $('hintBtn').disabled=analysisOn || !checkTurn() || hintsOff || !!hintPending || (settings.hintMode==='once' && hintUsed);
+  $('playerSub').textContent=isFriend()?'Игрок на этом телефоне':myColor==='w'?'Белые фигуры':'Чёрные фигуры';
+  const live=!analysisOn&&!clock.flag&&!chess.isGameOver();
+  $('playerTurn').textContent=isFriend()?(live&&chess.turn()===bottom?'Ход':''):(checkTurn()?'Твой ход':'');
+  $('opponentTurn').textContent=isFriend()?(live&&chess.turn()===top?'Ход':''):(live&&chess.turn()!==myColor?'Думает…':'');
+  const hintsOff=!hintsAllowed();
+  $('hintBtn').disabled=analysisOn || !checkTurn() || hintsOff || !!hintPending || (!isFriend()&&settings.hintMode==='once' && hintUsed);
   $('hintBtn').textContent=settings.hintMode==='once'?'Одна подсказка':'Подсказка';
-  $('autoHintBtn').setAttribute('aria-pressed',String(settings.hintMode==='auto'));
+  $('autoHintBtn').setAttribute('aria-pressed',String(autoCoach()));
+  $('autoHintBtn').textContent=isFriend()?'Тренировка':'Авто';
+  $('hintBtn').hidden=isFriend();
+  $('autoHintBtn').hidden=isFriend();
   $('autoHintBtn').disabled=analysisOn;
-  $('undoBtn').disabled=analysisOn || !chess.history().length;
+  $('undoBtn').disabled=analysisOn || !!clock.flag || !chess.history().length;
   $('reviewBtn').disabled=!chess.history().length;
   $('reviewPanel').hidden=!analysisOn;
   $('boardReviewControls').hidden=!analysisOn;
@@ -345,6 +397,8 @@ function refresh() {
   if (analysisOn) {
     $('hintDescription').textContent='Бесплатный разбор партии: оценка, точность и лучший ход.';
     renderReview();
+  } else if(isFriend()){
+    $('hintDescription').textContent=settings.friendCoach?'Общая тренировка: подсказки для белых и чёрных.':'Игра вдвоём без подсказок.';
   } else if (hint && hint.fen===chess.fen()){
     $('hintDescription').textContent='Совет движка: '+hint.move.slice(0,2)+' → '+hint.move.slice(2,4)+'.';
   } else if(hintPending) {
@@ -358,7 +412,7 @@ function refresh() {
   } else {
     $('hintDescription').textContent='Можно запросить сколько угодно подсказок.';
   }
-  if(settings.hintMode==='auto'&&checkTurn()&&!hintPending&&hint?.fen!==chess.fen()&&failedAutoHint!==chess.fen()){
+  if(autoCoach()&&checkTurn()&&!hintPending&&hint?.fen!==chess.fen()&&failedAutoHint!==chess.fen()){
     queueMicrotask(()=>{if($('setupScreen').hidden)void requestHint(true);});
   }
 }
@@ -387,7 +441,8 @@ function attemptMove(from,to,piece='q') {
     refresh();
     return;
   }
-  if(!checkTurn()) return;
+  if(checkFlag()||!checkTurn()) return;
+  const moveAt=clock.now();
   let move;
   try {
     move=chess.move({from,to,promotion:piece});
@@ -396,6 +451,7 @@ function attemptMove(from,to,piece='q') {
     return;
   }
   if(!move){toast('Недопустимый ход');return;}
+  clock.move(move.color,chess.turn(),chess.isGameOver(),moveAt);
   selected=null;
   hint=null;failedAutoHint=null;
   if(hintPending){hintPending=null;engine.cancel();}
@@ -404,7 +460,7 @@ function attemptMove(from,to,piece='q') {
   hidePromotion();
   persist();
   refresh();
-  if(!chess.isGameOver()) void makeEngineMove(generation);
+  if(!chess.isGameOver()){if(!isFriend())void makeEngineMove(generation);}
   else toast(statusText());
 }
 
@@ -416,7 +472,7 @@ function showPromotion(from,to) {
     const b=document.createElement('button');
     b.type='button';
     const icon=document.createElement('img');
-    icon.src=pieceUrl(retryChess?.turn() || myColor,name);
+    icon.src=pieceUrl(retryChess?.turn() || activeColor(),name);
     icon.alt=name.toUpperCase();
     icon.draggable=false;
     b.appendChild(icon);
@@ -430,7 +486,7 @@ function showPromotion(from,to) {
 function selectSquare(sq) {
   if(!retryChess && !checkTurn()) return;
   const game=retryChess || chess;
-  const playingColor=retryChess ? game.turn() : myColor;
+  const playingColor=retryChess ? game.turn() : activeColor();
   const piece=game.get(sq);
   if(piece && piece.color===playingColor){
     selected=selected===sq?null:sq;
@@ -452,7 +508,7 @@ function selectSquare(sq) {
 }
 
 async function makeEngineMove(gen) {
-  if(analysisOn || chess.isGameOver() || chess.turn()===myColor) return;
+  if(isFriend()||analysisOn||clock.flag||chess.isGameOver()||chess.turn()===myColor)return;
   const fen=chess.fen();
   const bot=botById(settings.botId);
   busy=true;
@@ -474,12 +530,14 @@ async function makeEngineMove(gen) {
     } else {
       await new Promise(resolve=>setTimeout(resolve,300+Math.floor(Math.random()*350)));
     }
-    if(gen!==generation || analysisOn || chess.fen()!==fen)return;
+    if(gen!==generation || analysisOn || chess.fen()!==fen||checkFlag())return;
+    const moveAt=clock.now();
     const picked=selectBotMove(chess,bot.elo,candidate);
     if(!picked)throw new Error('Бот не нашёл легальный ход');
     const move=chess.move({
       from:picked.from,to:picked.to,promotion:picked.promotion||'q'
     });
+    clock.move(move.color,chess.turn(),chess.isGameOver(),moveAt);
     lastMove=move;
     hint=null;
     persist();
@@ -495,17 +553,17 @@ async function makeEngineMove(gen) {
 }
 
 async function requestHint(automatic=false){
-  if(!checkTurn()||settings.hintMode==='off'||hintPending)return;
-  if(automatic&&(settings.hintMode!=='auto'||hint?.fen===chess.fen()||failedAutoHint===chess.fen()||!$('setupScreen').hidden))return;
-  if(settings.hintMode==='once'&&hintUsed)return;
+  if(!checkTurn()||!hintsAllowed()||hintPending)return;
+  if(automatic&&(!autoCoach()||hint?.fen===chess.fen()||failedAutoHint===chess.fen()||!$('setupScreen').hidden))return;
+  if(!isFriend()&&settings.hintMode==='once'&&hintUsed)return;
   const fen=chess.fen(),gen=generation,token={fen,gen};
   hintPending=token;refresh();
   try{
-    const result=await engine.search(fen,{version:settings.version,level:10,ms:Math.max(500,settings.thinkTime)});
+    const result=await engine.search(fen,{version:settings.version,level:10,ms:settings.time===60?180:Math.max(500,settings.thinkTime)});
     if(hintPending!==token||gen!==generation||analysisOn||result.cancelled||chess.fen()!==fen)return;
     if(!result.move)throw Error('Нет подходящего хода');
     hint={fen,move:result.move};
-    if(settings.hintMode==='once'){hintUsed=true;persist();}
+    if(!isFriend()&&settings.hintMode==='once'){hintUsed=true;persist();}
   }catch(error){
     if(hintPending===token&&gen===generation){
       failedAutoHint=fen;
@@ -523,7 +581,8 @@ function newGame(){
   settings.level=levelForElo(botById(settings.botId).elo);
   chess=new Chess();
   initialFen=chess.fen();
-  myColor=settings.color==='random'?(Math.random()<.5?'w':'b'):settings.color;
+  myColor=isFriend()?'w':settings.color==='random'?(Math.random()<.5?'w':'b'):settings.color;
+  clock.reset(settings.time);clock.start(chess.turn());
   flipped=myColor==='b';
   selected=null;lastMove=null;hint=null;hintUsed=false;hintPending=null;failedAutoHint=null;
   busy=false;analysisOn=false;analyzing=false;report=null;viewIndex=0;retryChess=null;showBestArrow=false;
@@ -533,16 +592,18 @@ function newGame(){
   syncForm();
   persist();
   refresh();
-  if(myColor==='b')void makeEngineMove(generation);
+  if(!isFriend()&&myColor==='b')void makeEngineMove(generation);
 }
 
 function undo(){
-  if(analysisOn)return;
+  if(analysisOn||clock.flag)return;
   generation++;
   engine.cancel();
   hint=null;hintPending=null;failedAutoHint=null;selected=null;busy=false;
-  if(chess.history().length)chess.undo();
-  if(chess.history().length && chess.turn()!==myColor)chess.undo();
+  let plies=0;
+  if(chess.history().length){chess.undo();plies++;}
+  if(!isFriend()&&chess.history().length&&chess.turn()!==myColor){chess.undo();plies++;}
+  clock.undo(plies,chess.turn());
   const all=chess.history({verbose:true});
   lastMove=all.length?all[all.length-1]:null;
   persist();
@@ -562,6 +623,7 @@ function buildPositions(){
 
 function enterReview(){
   if(!chess.history().length){toast('Сначала сыграй партию');return;}
+  clock.pause();persist();
   generation++;
   engine.cancel();
   busy=false;
@@ -588,8 +650,9 @@ function leaveReview(){
   retryChess=null;showBestArrow=false;
   report=null;
   hint=null;failedAutoHint=null;hintPending=null;
+  if(!chess.isGameOver()&&!clock.flag)clock.start(chess.turn());
   refresh();
-  if(!chess.isGameOver() && chess.turn()!==myColor)void makeEngineMove(generation);
+  if(!isFriend()&&!clock.flag&&!chess.isGameOver()&&chess.turn()!==myColor)void makeEngineMove(generation);
 }
 
 function sacrificeAfter(fen,move) {
@@ -791,6 +854,7 @@ function loadPgn(){
   generation++;
   engine.cancel();
   chess=newChess;
+  settings.time=0;clock.reset(0);
   const headers=chess.getHeaders();
   initialFen=headers.FEN||new Chess().fen();
   myColor='w';flipped=false;
@@ -818,7 +882,7 @@ boardElement.addEventListener('pointerdown',event=>{
   if(!cell)return;
   const game=retryChess||chess;
   const piece=game.get(cell.dataset.square);
-  if(!piece || piece.color!==(retryChess?game.turn():myColor) ||
+  if(!piece || piece.color!==(retryChess?game.turn():activeColor()) ||
     (!retryChess && !checkTurn()))return;
   pointerDrag={id:event.pointerId,from:cell.dataset.square,
     x:event.clientX,y:event.clientY,piece,ghost:null};
@@ -979,6 +1043,7 @@ const botMenu=initializeBotMenu({
       hintMode:choice.mode,
       pieces:choice.pieces,
       board:choice.board,
+      match:choice.match==='friend'?'friend':'bot',time:validTime(choice.time),friendCoach:!!choice.friendCoach,
       level:levelForElo(botById(choice.botId).elo)
     });
     syncForm();
@@ -987,5 +1052,11 @@ const botMenu=initializeBotMenu({
   }
 });
 refresh();
-if(!chess.history().length)botMenu.open();
-else if(!chess.isGameOver() && chess.turn()!==myColor)void makeEngineMove(generation);
+if(!chess.history().length&&!clock.flag)botMenu.open();
+else if(!chess.isGameOver()&&!clock.flag){
+  clock.start(chess.turn());refresh();
+  if(!isFriend()&&chess.turn()!==myColor)void makeEngineMove(generation);
+}
+setInterval(()=>{if(clock.seconds&&!analysisOn){checkFlag();renderClocks();}},100);
+window.addEventListener('pagehide',persist);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)persist();else{checkFlag();renderClocks();}});
