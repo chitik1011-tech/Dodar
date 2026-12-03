@@ -19,7 +19,7 @@ export function portraitFor(bot) {
 export function initializeBotMenu({settings,onStart,onClose}) {
   const state={botId:settings.botId||'tim',color:settings.color||'w',
     mode:settings.hintMode||'all',pieces:settings.pieces||'classic',
-    board:settings.board||'green',match:settings.match||'bot',time:String(settings.time||0),friendCoach:!!settings.friendCoach};
+    board:settings.board||'green',match:settings.match||'bot',time:String(settings.time||0),friendCoach:!!settings.friendCoach,autoFlip:!!settings.autoFlip};
   const selectBot=id=>{
     state.botId=id;
     const bot=botById(id);
@@ -98,12 +98,15 @@ export function initializeBotMenu({settings,onStart,onClose}) {
     for(const id of ['botSetupInfo','botGrid','botColorField','botModeField'])$(id).hidden=friend;
     $('friendInfo').hidden=!friend;$('friendCoachField').hidden=!friend;
     $('friendCoach').checked=state.friendCoach;
+    $('friendFlipField').hidden=!friend;
+    $('friendAutoFlip').checked=state.autoFlip;
     $('setupScreen').classList.toggle('friend-setup',friend);
   }
   bind('matchChoices','match','match');
   $('matchChoices').addEventListener('click',paintMatch);
   bind('timeChoices','time','time');
   $('friendCoach').addEventListener('change',()=>{state.friendCoach=$('friendCoach').checked;});
+  $('friendAutoFlip').addEventListener('change',()=>{state.autoFlip=$('friendAutoFlip').checked;});
   bind('colorChoices','color','color');
   bind('modeChoices','mode','mode');
   bind('pieceChoices','pieces','pieces');
@@ -123,6 +126,7 @@ export function initializeBotMenu({settings,onStart,onClose}) {
     state.match=settings.match||'bot';
     state.time=String(settings.time||0);
     state.friendCoach=!!settings.friendCoach;
+    state.autoFlip=!!settings.autoFlip;
     paintMatch();
     $('setupScreen').hidden=false;
     document.body.classList.add('setup-open');
