@@ -1,16 +1,18 @@
 import { Chess } from './vendor/chess.mjs';
 import { LocalEngine } from './engine.mjs';
+import { BOTS, BOT_GROUPS, botById, levelForElo, selectBotMove } from './bots.mjs';
+import { CLASSIC_PIECES } from './pieces-classic.mjs';
+import { MODERN_PIECES } from './pieces-modern.mjs';
 import { whiteScore, classifyMove, averageAccuracy, countMoves, keyMoments, explanationFor, REVIEW_CATEGORIES, toPoints } from './review.mjs';
 
 const $ = id => document.getElementById(id);
 const FILES = 'abcdefgh';
-const PIECES = {
-  w: {k:'♔',q:'♕',r:'♖',b:'♗',n:'♘',p:'♙'},
-  b: {k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'\u265F\uFE0E'}
-};
+const PIECES = {classic:CLASSIC_PIECES,modern:MODERN_PIECES};
+const pieceUrl = (color,type) => (PIECES[settings.pieces] || PIECES.classic)[color+type];
 const VALUE = {p:1,n:3,b:3,r:5,q:9,k:100};
 const STORAGE = 'dodar-chess-save-v1';
-const DEFAULTS = {version:'19',color:'w',level:5,hintMode:'all',thinkTime:350};
+const DEFAULTS = {version:'19',color:'w',level:1,hintMode:'all',thinkTime:350,
+  botId:'tim',pieces:'classic',board:'green'};
 const engine = new LocalEngine();
 
 let settings = {...DEFAULTS};
@@ -35,6 +37,13 @@ let retryTarget = 0;
 let lastMove = null;
 let importActive = false;
 let toastTimer = null;
+let selectedBotId = 'tim';
+let setupColor = 'w';
+let setupMode = 'all';
+let setupPieces = 'classic';
+let setupBoard = 'green';
+let pointerDrag = null;
+let suppressBoardClickUntil = 0;
 
 engine.onStatus = message => {
   $('engineBadge').textContent = message;
