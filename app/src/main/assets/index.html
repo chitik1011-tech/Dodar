@@ -90,18 +90,29 @@
             <span><span class="overline">БЕСПЛАТНО · НА УСТРОЙСТВЕ</span><strong>Полный анализ</strong></span>
             <span class="diamond">✦</span>
           </div>
+          <div id="reviewHeadline" class="review-headline">Разбираем каждый ход локально</div>
           <div class="accuracy-grid">
             <div class="accuracy"><small>БЕЛЫЕ</small><strong id="whiteAccuracy">—</strong><span>Точность</span></div>
             <div class="accuracy"><small>ЧЁРНЫЕ</small><strong id="blackAccuracy">—</strong><span>Точность</span></div>
           </div>
+          <div id="reviewStats" class="review-stats" aria-label="Статистика качества ходов"></div>
           <div id="reviewProgress" class="muted small">Нажми «Анализировать», чтобы разобрать каждый ход.</div>
           <div class="meter"><div id="progressBar"></div></div>
           <div class="chart-heading"><b>График преимущества</b><span id="positionScore">0.00</span></div>
-          <svg class="chart" viewBox="0 0 400 100" preserveAspectRatio="none" aria-label="График оценок">
-            <path d="M0 50 L400 50" fill="none" stroke="#535c50" stroke-dasharray="4 4"/>
-            <path id="evalChart" d="" fill="none" stroke="#a8d776" stroke-width="3" stroke-linecap="round"/>
+          <svg id="evalChartSvg" class="chart" viewBox="0 0 400 100" preserveAspectRatio="none" role="slider" tabindex="0" aria-label="Перейти к ходу на графике" aria-valuemin="0" aria-valuenow="0">
+            <path d="M0 50 L400 50" fill="none" stroke="#566052" stroke-dasharray="4 4"/>
+            <path id="evalChart" d="" fill="none" stroke="#a4bd87" stroke-width="2.5" stroke-linejoin="round"/>
+            <g id="chartMarkers"></g>
+            <circle id="chartCursor" r="5" cx="0" cy="50" fill="#ffffff" stroke="#222722" stroke-width="2"/>
           </svg>
+          <div class="review-chart-note">Нажми на график, чтобы перейти к ходу. Цветные точки — ключевые моменты.</div>
           <div id="reviewMove" class="review-move">Начальная позиция</div>
+          <div id="reviewAdvice" class="review-advice">Анализ начнётся автоматически.</div>
+          <div class="review-actions">
+            <button type="button" id="reviewBestBtn">Показать лучший</button>
+            <button type="button" id="reviewRetryBtn">Попробовать ход</button>
+          </div>
+          <button type="button" id="reviewNextKeyBtn" class="key-moment-btn">Следующий ключевой момент ›</button>
           <div class="review-nav">
             <button id="firstBtn" type="button">|‹</button><button id="prevBtn" type="button">‹</button>
             <span id="moveCursor">0 / 0</span>
@@ -109,7 +120,7 @@
           </div>
           <button id="analyzeBtn" type="button" class="primary full">✦ Анализировать всю партию</button>
           <button id="exitReviewBtn" type="button" class="full">Вернуться к игре</button>
-          <div class="muted tiny">* Значки и точность приблизительные: оценка зависит от глубины Stockfish и не совпадает с Chess.com.</div>
+          <div class="muted tiny review-disclaimer">Локальная оценка: показатели ориентировочные, алгоритмы Chess.com не используются. Метка «Блестящий» означает вероятную хорошую жертву, а не официальную оценку.</div>
         </section>
       </aside>
     </main>
