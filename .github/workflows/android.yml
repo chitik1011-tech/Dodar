@@ -40,6 +40,15 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
+          name: Dodar-UI-screenshots
+          path: |
+            /tmp/dodar-setup.png
+            /tmp/dodar-game.png
+            /tmp/dodar-smoke.png
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
           name: Dodar-Chess-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: warn

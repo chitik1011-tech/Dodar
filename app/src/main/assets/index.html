@@ -3,21 +3,72 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-  <meta name="theme-color" content="#111611">
+  <meta name="theme-color" content="#262522">
   <title>Dodar Chess</title>
   <link rel="stylesheet" href="./ui.css">
+  <link rel="stylesheet" href="./bots-ui.css">
 </head>
 <body>
   <div id="app">
+    <div id="setupScreen" class="setup-screen" hidden>
+      <div class="setup-wrap">
+        <header class="setup-header">
+          <div class="setup-heading"><span class="setup-icon" aria-hidden="true">♟</span><div><small>DODAR CHESS</small><h1>Играть с ботами</h1></div></div>
+          <button type="button" class="setup-close" id="closeSetupBtn" aria-label="Закрыть выбор">✕</button>
+        </header>
+        <div class="setup-layout">
+          <div class="setup-info">
+            <div class="featured-portrait" id="selectedBotPortrait" aria-hidden="true"></div>
+            <div class="selected-identity"><h2 id="selectedBotName">Тим</h2><span id="selectedBotElo" class="rating-chip">200</span></div>
+            <div class="bot-speech" id="botQuote">Давай сыграем!</div>
+            <p class="bot-description" id="selectedBotDescription"></p>
+          </div>
+          <div class="setup-content">
+            <div id="botGrid" class="bot-catalog" aria-label="Выбери соперника"></div>
+            <div class="setup-options">
+              <div class="setup-field"><div class="setup-field-title">Играть за</div>
+                <div id="colorChoices" class="choice-strip" role="group" aria-label="Цвет фигур">
+                  <button type="button" class="choice active" data-color="w" aria-pressed="true"><span class="small-king king-white">♔</span> Белые</button>
+                  <button type="button" class="choice" data-color="random" aria-pressed="false">Случайно</button>
+                  <button type="button" class="choice" data-color="b" aria-pressed="false"><span class="small-king king-black">♚</span> Чёрные</button>
+                </div>
+              </div>
+              <div class="setup-field"><div class="setup-field-title">Режим</div>
+                <div id="modeChoices" class="mode-list" role="group" aria-label="Помощь во время партии">
+                  <button type="button" data-mode="off" class="mode-choice"><strong>Без помощи</strong><small>Без подсказок, только твои ходы</small></button>
+                  <button type="button" data-mode="once" class="mode-choice"><strong>Дружеская</strong><small>Одна подсказка за партию</small></button>
+                  <button type="button" data-mode="all" class="mode-choice active"><strong>С подсказками</strong><small>Можно просить помощь сколько угодно</small></button>
+                </div>
+              </div>
+              <div class="setup-field"><div class="setup-field-title">Фигуры</div>
+                <div id="pieceChoices" class="choice-strip" role="group" aria-label="Вид фигур">
+                  <button type="button" data-pieces="classic" class="choice active">Классика</button>
+                  <button type="button" data-pieces="modern" class="choice">Современные</button>
+                </div>
+              </div>
+              <div class="setup-field"><div class="setup-field-title">Доска</div>
+                <div id="boardChoices" class="choice-strip" role="group" aria-label="Цвет доски">
+                  <button type="button" data-board="green" class="choice active"><i class="board-swatch green"></i> Зелёная</button>
+                  <button type="button" data-board="brown" class="choice"><i class="board-swatch brown"></i> Дерево</button>
+                  <button type="button" data-board="blue" class="choice"><i class="board-swatch blue"></i> Синяя</button>
+                </div>
+              </div>
+            </div>
+            <button type="button" id="launchGameBtn" class="play-cta">Играть</button>
+            <p class="offline-note">Все боты работают без интернета. Указанная сила приблизительная.</p>
+          </div>
+        </div>
+      </div>
+    </div>
     <header class="topbar">
-      <div class="brand"><div class="brand-logo">♞</div><div><b>DODAR</b><small>CHESS · OFFLINE</small></div></div>
-      <div class="engine-badge"><span id="engineDot" class="dot"></span><span id="engineBadge">Локальный движок</span></div>
+      <div class="brand"><div class="brand-logo">♟</div><div><b>DODAR</b><small>ИГРА С БОТАМИ</small></div></div>
+      <div class="topbar-actions"><div class="engine-badge"><span id="engineDot" class="dot"></span><span id="engineBadge">Офлайн</span></div><button type="button" id="openBotsBtn" class="top-bots-btn">Боты</button></div>
     </header>
     <main class="layout">
       <section class="play-column">
         <div class="player-card">
-          <div class="avatar bot">♞</div>
-          <div class="player-description"><b id="opponentName">Stockfish 19 Lite</b><small id="opponentSub">Уровень 5</small></div>
+          <div class="avatar bot" id="opponentAvatar" aria-hidden="true"></div>
+          <div class="player-description"><b id="opponentName">Тим</b><small id="opponentSub">200 · Новичок</small></div>
           <div class="turn-badge" id="opponentTurn"> </div>
         </div>
         <div class="board-shell">
@@ -29,24 +80,24 @@
           <div class="board-watermark">DODAR</div>
         </div>
         <div class="player-card user-card">
-          <div class="avatar human">♔</div>
+          <div class="avatar human" aria-hidden="true">♔</div>
           <div class="player-description"><b>Ты</b><small id="playerSub">Белые фигуры</small></div>
           <div class="turn-badge" id="playerTurn">Твой ход</div>
         </div>
         <div class="action-card">
           <div id="gameStatus" class="game-status">Новая партия</div>
           <div class="button-row">
-            <button type="button" class="primary" id="hintBtn">✦ Подсказка</button>
-            <button type="button" id="undoBtn" title="Отменить ход">↶ Назад</button>
+            <button type="button" class="primary" id="hintBtn">Подсказка</button>
+            <button type="button" id="undoBtn" title="Отменить ход">Отменить</button>
             <button type="button" id="flipBtn" title="Перевернуть доску">⇅</button>
-            <button type="button" id="reviewBtn" class="secondary">▤ Анализ</button>
+            <button type="button" id="reviewBtn" class="secondary">Разбор</button>
           </div>
           <div id="hintDescription" class="muted small">Подсказки работают локально.</div>
         </div>
       </section>
       <aside class="right-column">
         <details id="settingsDetails" class="panel" open>
-          <summary class="panel-heading"><span><span class="overline">СОПЕРНИК</span><strong>Новая партия</strong></span><span class="chevron">⌄</span></summary>
+          <summary class="panel-heading"><span><span class="overline">ИГРА С БОТОМ</span><strong>Настройки партии</strong></span><span class="chevron">⌄</span></summary>
           <div class="settings-content">
             <div class="field-grid">
               <label>Движок
@@ -67,7 +118,7 @@
                 <select id="thinkTime"><option value="150">Быстро · 0,15 с</option><option value="350" selected>Средне · 0,35 с</option><option value="1000">Сильно · 1 с</option><option value="2000">Максимум · 2 с</option></select>
               </label>
             </div>
-            <button id="newGameBtn" type="button" class="primary full">Начать новую партию</button>
+            <button id="newGameBtn" type="button" class="primary full">Выбрать другого бота</button>
           </div>
         </details>
         <section class="panel moves-panel">
@@ -77,8 +128,8 @@
           </div>
           <div id="moves" class="moves-list"><div class="empty">Сделай первый ход</div></div>
           <div class="panel-footer">
-            <button id="shareBtn" type="button">↗ PGN</button>
-            <button id="importToggleBtn" type="button">↓ Загрузить PGN</button>
+            <button id="shareBtn" type="button">Сохранить PGN</button>
+            <button id="importToggleBtn" type="button">Загрузить партию</button>
           </div>
           <div id="importBox" class="import-box" hidden>
             <textarea id="pgnInput" rows="4" placeholder="Вставь PGN партии для бесплатного анализа"></textarea>
@@ -132,7 +183,12 @@
       </div>
     </div>
     <div id="toast" class="toast" hidden></div>
-    <footer class="footer">Dodar Chess · Stockfish 19 / 18 Lite · Локально, без подписки и рекламы</footer>
+    <nav id="bottomNav" class="bottom-nav" aria-label="Основное меню">
+      <button type="button" id="navBotsBtn"><b>♟</b>Боты</button>
+      <button type="button" id="navGameBtn" class="active"><b>▦</b>Партия</button>
+      <button type="button" id="navReviewBtn"><b>▤</b>Разбор</button>
+    </nav>
+    <footer class="footer">Dodar Chess · Только офлайн · Без онлайн-матчей</footer>
   </div>
   <script type="module" src="./app.mjs"></script>
 </body>
