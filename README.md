@@ -51,3 +51,9 @@ Chess.com and its marks, bot portraits, proprietary art, and game-review algorit
 ## Local two-player games
 
 The new game menu supports a friend on the same device, with no network play. Both bot and friend games can use unlimited time, 5 minutes per side or 1 minute per side. In bullet games the piece movement animations are disabled. Clocks switch on each legal move, stop at game end and pause during review; saved positions restore the last saved remaining times. The optional shared friend training mode displays a small translucent coordinate hint for the active side, explicitly available to both participants. It is off by default. Clock flag fall with only an opposing king is declared a draw; more complex possible-mate exceptions are not adjudicated.
+
+## Refined match screen (0.6)
+
+- Android system-bar/cutout insets keep the board and controls clear of the status/navigation bars (including target SDK 35 edge-to-edge).
+- Compact player rows, clock display, action icons and navigation leave more room for the chessboard.
+- In a local friend game, enable **Автопереворот доски** during setup or use the visible **Автоповорот** control during play. The side to move appears at the bottom, with both player rows and clocks following the board orientation. Undo and saved-game restoration keep the orientation consistent. Disabled by default; manual flip remains available when off. Bullet still has no piece animation. Shared training remains explicitly visible to both players.
