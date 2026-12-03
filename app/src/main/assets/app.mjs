@@ -639,6 +639,7 @@ async function analyzeGame() {
   const count=data.positions.length;
   data.scores.fill(null);
   data.best.fill(null);
+  data.second.fill(null);
   data.rows=[];
   data.complete=false;
   $('reviewProgress').textContent='Запускаю Stockfish '+settings.version+' Lite…';
@@ -648,20 +649,22 @@ async function analyzeGame() {
       if(token!==analysisToken || !analysisOn)return;
       const fen=data.positions[i],side=fen.split(' ')[1];
       const result=await engine.search(fen,{
-        version:settings.version,level:10,ms:250
+        version:settings.version,level:10,ms:350,multiPV:2
       });
       if(token!==analysisToken || !analysisOn)return;
       data.scores[i]=whiteScore(result,side);
       data.best[i]=result.move;
+      data.second[i]=whiteScore(result.alternatives?.find(entry=>entry.rank===2),side);
       $('reviewProgress').textContent='Анализ позиции '+(i+1)+' из '+count;
       if(i%2===0 || i===count-1)refresh();
     }
     data.rows=data.history.map((move,i)=>{
-      const loss=centipawnLoss(data.scores[i],data.scores[i+1],move.color);
-      return {
-        move,mover:move.color,loss,
-        label:labelForLoss(loss,sacrificeAfter(data.positions[i],move))
-      };
+      const rating=classifyMove({
+        before:data.scores[i],after:data.scores[i+1],mover:move.color,
+        move,bestMove:data.best[i],secondBest:data.second[i],
+        sacrifice:sacrificeAfter(data.positions[i],move)
+      });
+      return {move,mover:move.color,...rating};
     });
     data.complete=true;
     $('reviewProgress').textContent='Готово: '+data.history.length+
@@ -724,16 +727,58 @@ $('flipBtn').addEventListener('click',()=>{flipped=!flipped;refresh();});
 $('reviewBtn').addEventListener('click',()=>analysisOn?leaveReview():enterReview());
 $('exitReviewBtn').addEventListener('click',leaveReview);
 $('analyzeBtn').addEventListener('click',()=>void analyzeGame());
-$('firstBtn').addEventListener('click',()=>{viewIndex=0;refresh();});
-$('prevBtn').addEventListener('click',()=>{viewIndex--;refresh();});
-$('nextBtn').addEventListener('click',()=>{viewIndex++;refresh();});
-$('lastBtn').addEventListener('click',()=>{viewIndex=report?.history?.length||0;refresh();});
+function jumpReview(index) {
+  retryChess=null;selected=null;showBestArrow=false;
+  viewIndex=Math.max(0,Math.min(report?.history.length || 0,index));
+  refresh();
+}
+$('firstBtn').addEventListener('click',()=>jumpReview(0));
+$('prevBtn').addEventListener('click',()=>jumpReview(viewIndex-1));
+$('nextBtn').addEventListener('click',()=>jumpReview(viewIndex+1));
+$('lastBtn').addEventListener('click',()=>jumpReview(report?.history?.length||0));
+$('reviewNextKeyBtn').addEventListener('click',()=>{
+  const keys=keyMoments(report?.rows || []);
+  if(!keys.length)return;
+  jumpReview(keys.find(ply=>ply>viewIndex) || keys[0]);
+});
+$('reviewBestBtn').addEventListener('click',()=>{
+  if(!report)return;
+  const from=Math.max(0,viewIndex-1);
+  if(!report.best[from])return;
+  retryChess=null;selected=null;viewIndex=from;showBestArrow=true;
+  refresh();
+  toast('Лучший ход: '+(bestSanAt(from)||report.best[from]));
+});
+$('reviewRetryBtn').addEventListener('click',()=>{
+  if(!report?.complete)return;
+  if(retryChess){retryChess=null;selected=null;refresh();return;}
+  retryTarget=viewIndex===0?1:viewIndex;
+  retryChess=new Chess(report.positions[retryTarget-1]);
+  selected=null;showBestArrow=false;
+  refresh();
+});
+$('evalChartSvg').addEventListener('click',event=>{
+  if(!report)return;
+  const box=event.currentTarget.getBoundingClientRect();
+  const part=(event.clientX-box.left)/Math.max(1,box.width);
+  jumpReview(Math.round(Math.min(1,Math.max(0,part))*report.history.length));
+});
+$('evalChartSvg').addEventListener('keydown',event=>{
+  if(event.key==='ArrowLeft'||event.key==='ArrowRight'){
+    event.preventDefault();
+    jumpReview(viewIndex+(event.key==='ArrowRight'?1:-1));
+  } else if(event.key==='Home'||event.key==='End'){
+    event.preventDefault();
+    jumpReview(event.key==='Home'?0:report.history.length);
+  }
+});
 $('shareBtn').addEventListener('click',sharePgn);
 $('importToggleBtn').addEventListener('click',()=>{$('importBox').hidden=!$('importBox').hidden;});
 $('importBtn').addEventListener('click',loadPgn);
 $('cancelPromotionBtn').addEventListener('click',hidePromotion);
 window.dodarBack=()=>{
   if(!$('promotionDialog').hidden){hidePromotion();return;}
+  if(retryChess){retryChess=null;selected=null;refresh();return;}
   if(analysisOn){leaveReview();return;}
   if($('settingsDetails').open){$('settingsDetails').open=false;return;}
   toast('Используй кнопку «Назад», чтобы отменить ход');
