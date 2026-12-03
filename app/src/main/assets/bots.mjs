@@ -131,7 +131,7 @@ export function selectBotMove(game,elo,engineResult=null,rng=Math.random){
   const best=moves.find(m=>uci(m)===bestUci);
   // Engine strength is already limited by UCI_Elo; do not throw in random
   // blunders for strong bots. Low levels use attention-based human mistakes.
-  if(best&&rng()<profile.engine){
+  if(best&&profile.engine>0){
     if(!best.san.includes('#')||rng()<profile.mate)return best;
   }
   return chooseCasualMove(game,elo,rng);
