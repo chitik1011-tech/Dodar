@@ -791,12 +791,14 @@ boardElement.addEventListener('pointerdown',event=>{
     (!retryChess && !checkTurn()))return;
   pointerDrag={id:event.pointerId,from:cell.dataset.square,
     x:event.clientX,y:event.clientY,piece,ghost:null};
-  try {boardElement.setPointerCapture(event.pointerId);} catch {}
+  // Do not capture taps: captured pointers retarget the synthetic click
+  // to the board, breaking quick tap-to-move on Android WebView.
 });
 boardElement.addEventListener('pointermove',event=>{
   const state=pointerDrag;
   if(!state || state.id!==event.pointerId)return;
   if(!state.ghost && Math.hypot(event.clientX-state.x,event.clientY-state.y)>9){
+    try {boardElement.setPointerCapture(event.pointerId);} catch {}
     const ghost=document.createElement('img');
     ghost.src=pieceUrl(state.piece.color,state.piece.type);
     ghost.alt='';
