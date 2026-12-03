@@ -17,53 +17,124 @@ export const BOTS = Object.freeze([
 export const BOT_GROUPS = Object.freeze(['Новички','Любители','Сильные','Мастера']);
 export function botById(id) { return BOTS.find(bot => bot.id === id) || BOTS[0]; }
 
-export function levelForElo(elo) {
+// Tunable human-like policies below Stockfish's calibrated Elo floor.
+// No uniform random legal move fallback, and no fabricated measured ratings.
+const PROFILES = Object.freeze([
+  // elo, engine use, safety awareness, mate-in-one notice, temperature (cp), opening discipline
+  [200,0,.28,.18,220,.45],
+  [300,0,.38,.28,185,.56],
+  [400,0,.48,.40,155,.67],
+  [600,0,.63,.58,115,.80],
+  [800,.12,.76,.76,83,.92],
+  [1000,.32,.86,.88,57,1],
+  [1200,.65,.94,.96,36,1],
+  [1400,1,.97,.99,23,1],
+  [1600,1,.99,1,16,1],
+  [1800,1,1,1,12,1],
+  [2100,1,1,1,8,1],
+  [2500,1,1,1,4,1]
+]);
+export function botProfile(elo){
+  const [rating,engine,safety,mate,temperature,opening]=PROFILES.reduce((a,b)=>
+    Math.abs(b[0]-elo)<Math.abs(a[0]-elo)?b:a);
+  return {rating,engine,safety,mate,temperature,opening,
+    engineElo:Math.max(1320,rating)};
+}
+export function engineChance(elo){return botProfile(elo).engine;}
+export function levelForElo(elo){
   return Math.max(1,Math.min(10,Math.round((Math.max(200,elo)-200)/255)+1));
 }
-export function engineChance(elo) {
-  if (elo <= 300) return 0;
-  if (elo <= 500) return .10;
-  if (elo <= 800) return .34;
-  if (elo <= 1000) return .56;
-  if (elo <= 1200) return .70;
-  if (elo <= 1400) return .82;
-  if (elo <= 1600) return .92;
-  return 1;
+const value={p:100,n:320,b:330,r:500,q:900,k:10000};
+const opposite=c=>c==='w'?'b':'w';
+const uci=m=>m.from+m.to+(m.promotion||'');
+const center=s=>7-Math.abs(3.5-'abcdefgh'.indexOf(s[0]))-Math.abs(4.5-Number(s[1]));
+const homeRank=c=>c==='w'?'1':'8';
+const pawnRank=c=>c==='w'?'2':'7';
+function minAttacker(game,square,color){
+  let min=Infinity;
+  for(const from of game.attackers(square,color)){
+    const p=game.get(from);
+    if(p)min=Math.min(min,value[p.type]);
+  }
+  return min;
 }
-
-// A deliberate "human mistake" policy. At ~200–300, the bot mostly plays
-// plausible random *legal* moves and rarely notices a mate in one.
-// This stops low skill-level Stockfish from taking every immediate mate.
-export function chooseCasualMove(game, elo, rng=Math.random) {
+// Approximate immediate material exposure, not a deep engine search. A defended
+// piece is not automatically safe when attacked by a cheaper piece.
+function exposure(game,color){
+  let largest=0;
+  for(const row of game.board())for(const p of row){
+    if(!p||p.color!==color||p.type==='k')continue;
+    const attacker=minAttacker(game,p.square,opposite(color));
+    if(!Number.isFinite(attacker))continue;
+    const defender=minAttacker(game,p.square,color);
+    const loss=Number.isFinite(defender)?Math.max(0,value[p.type]-attacker):value[p.type];
+    largest=Math.max(largest,loss);
+  }
+  return largest;
+}
+export function rankHumanMoves(game,elo,rng=Math.random){
+  const profile=botProfile(elo),moves=game.moves({verbose:true});
+  if(!moves.length)return [];
+  const color=game.turn(),early=game.history().length<16;
+  const noticeSafety=rng()<profile.safety,noticeMate=rng()<profile.mate;
+  const before=noticeSafety?exposure(game,color):0;
+  const ranked=[];
+  for(const move of moves){
+    let score=(move.captured?value[move.captured]*.9:0);
+    score+=(center(move.to)-center(move.from))*(move.piece==='n'||move.piece==='b'?14:7);
+    if(early){
+      if(move.piece==='p'&&move.from[1]===pawnRank(color)&&'de'.includes(move.from[0]))score+=85*profile.opening;
+      if('nb'.includes(move.piece)&&move.from[1]===homeRank(color))score+=95*profile.opening;
+      if(move.piece==='q')score-=65*profile.opening;
+      if(move.piece==='r')score-=55*profile.opening;
+      if(move.piece==='k'&&!move.san.startsWith('O-O'))score-=110*profile.opening;
+      if(move.piece==='p'&&'ah'.includes(move.from[0]))score-=35*profile.opening;
+    }
+    if(move.san.startsWith('O-O'))score+=100;
+    if(move.san.includes('+'))score+=45;
+    if(move.promotion)score+=value[move.promotion]-100;
+    if(move.san.includes('#')){
+      if(noticeMate)score+=100000;
+      else score-=350; // missed mate is not deliberately selected as a reward
+    }
+    if(noticeSafety || score>100){
+      game.move({from:move.from,to:move.to,promotion:move.promotion||'q'});
+      try{
+        if(noticeSafety){
+          const after=exposure(game,color);
+          // Prefer saving a hanging piece and avoid exposing a queen/rook.
+          score-=after*1.12;
+          score+=Math.max(0,before-after)*.32;
+        }
+        if(score>100&&!move.san.includes('#')&&game.isStalemate())score-=150;
+      }finally{game.undo();}
+    }
+    ranked.push({move,score});
+  }
+  return ranked.sort((a,b)=>b.score-a.score);
+}
+export function chooseCasualMove(game,elo,rng=Math.random){
+  const ranked=rankHumanMoves(game,elo,rng);
+  if(!ranked.length)return null;
+  if(ranked.length===1||ranked[0].score>=90000)return ranked[0].move;
+  const {temperature}=botProfile(elo);
+  const max=ranked[0].score;
+  const weights=ranked.map(x=>Math.exp(Math.max(-50,(x.score-max)/temperature)));
+  let roll=Math.max(0,Math.min(.999999999,rng()))*weights.reduce((a,b)=>a+b,0);
+  for(let i=0;i<ranked.length;i++){roll-=weights[i];if(roll<=0)return ranked[i].move;}
+  return ranked.at(-1).move;
+}
+export function selectBotMove(game,elo,engineResult=null,rng=Math.random){
   const moves=game.moves({verbose:true});
-  if (!moves.length) return null;
-  const WEIGHT={p:1,n:3,b:3,r:5,q:9,k:0};
-  const weights=moves.map(move=>{
-    let weight=1;
-    const captured=move.captured ? WEIGHT[move.captured] : 0;
-    if (captured) weight += captured * Math.max(.05,(elo-100)/1200);
-    if(move.promotion) weight += elo<=300 ? 1 : 7;
-    const targetCenter = 'd4e4d5e5'.includes(move.to) ? .18 : 0;
-    weight += targetCenter;
-    if(move.san.includes('+')) weight += .10;
-    if(move.san.includes('#')) weight *= elo<=300 ? .02 : elo<=500 ? .12 : .8;
-    // Distract very weak bots away from obviously perfect moves sometimes.
-    if(move.piece==='q' && game.history().length<8) weight *= elo<=300 ? 1.3 : .8;
-    return Math.max(.001,weight);
-  });
-  const sum=weights.reduce((a,b)=>a+b,0);
-  let roll=Math.max(0,Math.min(.999999999,rng()))*sum;
-  for(let i=0;i<moves.length;i++){roll-=weights[i];if(roll<=0)return moves[i];}
-  return moves[moves.length-1];
-}
-
-export function selectBotMove(game, elo, bestUci=null, rng=Math.random) {
-  const casual=chooseCasualMove(game,elo,rng);
-  if(!casual)return null;
-  if(!bestUci || rng() >= engineChance(elo))return casual;
-  const best=game.moves({verbose:true}).find(move =>
-    move.from+move.to+(move.promotion||'')===bestUci);
-  if(!best)return casual;
-  if(elo < 1000 && best.san.includes('#') && rng() < (elo<=500?.90:.60))return casual;
-  return best;
+  if(!moves.length)return null;
+  if(moves.length===1)return moves[0];
+  const profile=botProfile(elo);
+  const bestUci=typeof engineResult==='string'?engineResult:engineResult?.move;
+  const best=moves.find(m=>uci(m)===bestUci);
+  // Engine strength is already limited by UCI_Elo; do not throw in random
+  // blunders for strong bots. Low levels use attention-based human mistakes.
+  if(best&&profile.engine>0){
+    if(!best.san.includes('#')||rng()<profile.mate)return best;
+  }
+  return chooseCasualMove(game,elo,rng);
 }

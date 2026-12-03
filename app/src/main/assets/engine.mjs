@@ -131,13 +131,15 @@ export class LocalEngine {
   }
 
   // Serializes UCI commands so an old bestmove cannot be misattributed.
-  search(fen, { version = '19', level = 10, ms = 500, multiPV = 1, searchMove = null } = {}) {
+  search(fen, { version = '19', level = 10, ms = 500, multiPV = 1, searchMove = null, elo = null } = {}) {
     const next = this.queue.catch(() => {}).then(async () => {
       await this.boot(version);
       const strength = Math.max(0, Math.min(20, Math.round((Number(level) - 1) * 20 / 9)));
       const duration = Math.max(70, Math.min(10000, Math.round(Number(ms))));
-      this.send('setoption name UCI_LimitStrength value false');
+      const limited=Number.isFinite(elo);
+      if(limited)this.send('setoption name UCI_Elo value '+Math.max(1320,Math.min(3190,Math.round(elo))));
       this.send('setoption name Skill Level value ' + strength);
+      this.send('setoption name UCI_LimitStrength value '+(limited?'true':'false'));
       const lineCount = Math.max(1, Math.min(3, Math.round(Number(multiPV) || 1)));
       this.send('setoption name MultiPV value ' + lineCount);
       if(searchMove!==null && !/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(searchMove))throw new Error('Invalid search move');
