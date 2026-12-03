@@ -1,7 +1,7 @@
 import { Chess } from './vendor/chess.mjs';
 import { LocalEngine } from './engine.mjs';
 import { ChessClock, validTime, formatClock } from './clock.mjs';
-import { BOTS, BOT_GROUPS, botById, levelForElo, selectBotMove } from './bots.mjs';
+import { BOTS, BOT_GROUPS, botById, levelForElo, selectBotMove, botProfile } from './bots.mjs';
 import { CLASSIC_PIECES } from './pieces-classic.mjs';
 import { MODERN_PIECES } from './pieces-modern.mjs';
 import { initializeBotMenu, portraitFor } from './setup.mjs';
@@ -534,20 +534,20 @@ async function makeEngineMove(gen) {
   refresh();
   try {
     let candidate=null;
-    if(bot.elo>300){
-      // Advanced levels blend the local Stockfish suggestion with occasional
-      // lower-quality legal moves. Ratings are intentionally approximate.
-      try {
+    const profile=botProfile(bot.elo);
+    if(Math.random()<profile.engine){
+      try{
         const result=await engine.search(fen,{
-          version:settings.version,level:levelForElo(bot.elo),ms:settings.thinkTime
+          version:settings.version,level:10,elo:profile.engineElo,
+          ms:settings.time===60?Math.min(200,settings.thinkTime):Math.max(250,settings.thinkTime)
         });
         if(result.cancelled)return;
-        candidate=result.move;
-      } catch(error) {
-        console.warn('Using casual bot fallback:',error);
+        candidate=result;
+      }catch(error){
+        console.warn('Using local tactical fallback:',error);
       }
-    } else {
-      await new Promise(resolve=>setTimeout(resolve,300+Math.floor(Math.random()*350)));
+    }else{
+      await new Promise(resolve=>setTimeout(resolve,settings.time===60?90:220+Math.floor(Math.random()*250)));
     }
     if(gen!==generation || analysisOn || chess.fen()!==fen||checkFlag())return;
     const moveAt=clock.now();
