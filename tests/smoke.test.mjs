@@ -35,9 +35,21 @@ test('offline play, Stockfish response, hint and full review', { timeout: 125000
     page.on('pageerror',error=>pageErrors.push(error.message));
     await page.goto('http://127.0.0.1:'+server.address().port+'/assets/index.html');
     assert.equal(await page.locator('#board .square').count(),64);
-    assert.equal(await page.locator('[data-square="d1"] .piece').textContent(),'♕');
-    await page.locator('[data-square="e2"]').click();
-    await page.locator('[data-square="e4"]').click();
+    assert.equal(await page.locator('#setupScreen').isVisible(),true);
+    assert.equal(await page.locator('#botGrid button[data-bot]').count(),12);
+    await page.locator('#botGrid [data-bot="lena"]').click();
+    await page.locator('#pieceChoices [data-pieces="modern"]').click();
+    await page.locator('#launchGameBtn').click();
+    assert.equal(await page.locator('#setupScreen').isVisible(),false);
+    assert.equal(await page.locator('#opponentName').innerText(),'Лена');
+    const queen=page.locator('[data-square="d1"] img.piece');
+    assert.match(await queen.getAttribute('src'),/^data:image\/svg\+xml/);
+    const from=await page.locator('[data-square="e2"]').boundingBox();
+    const to=await page.locator('[data-square="e4"]').boundingBox();
+    await page.mouse.move(from.x+from.width/2,from.y+from.height/2);
+    await page.mouse.down();
+    await page.mouse.move(to.x+to.width/2,to.y+to.height/2,{steps:10});
+    await page.mouse.up();
     await page.waitForFunction(()=>document.querySelector('#moves').textContent.includes('e4'),null,{timeout:10000});
     await page.waitForFunction(()=>document.querySelector('#moves').textContent.includes('e4') &&
       document.querySelectorAll('#moves .move-cell').length>=2 &&
@@ -50,7 +62,13 @@ test('offline play, Stockfish response, hint and full review', { timeout: 125000
     await page.waitForFunction(()=>document.querySelector('#reviewProgress').textContent.includes('Готово:'),
       null,{timeout:50000});
     assert.notEqual(await page.locator('#whiteAccuracy').innerText(),'—');
+    assert.ok(await page.locator('#reviewStats .review-stat-row').count()>0);
+    await page.locator('#reviewRetryBtn').click();
+    assert.equal(await page.locator('#reviewMove').innerText(),'Найди лучший ход');
     await page.screenshot({path:'/tmp/dodar-smoke.png',fullPage:true});
+    await page.locator('#exitReviewBtn').click();
+    await page.locator('#openBotsBtn').click();
+    assert.equal(await page.locator('#setupScreen').isVisible(),true);
     assert.deepEqual(pageErrors,[]);
   } finally {
     if(browser) await browser.close();
