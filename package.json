@@ -11,5 +11,8 @@
     "chess.js": "1.4.0",
     "stockfish18": "npm:stockfish@18.0.5",
     "stockfish19": "npm:stockfish@19.0.1"
+  },
+  "devDependencies": {
+    "playwright-core": "1.56.1"
   }
 }
