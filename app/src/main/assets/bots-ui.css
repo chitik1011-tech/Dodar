@@ -185,7 +185,8 @@ select{background:#3b3935;color:#f1efea;border-radius:5px;border-color:#55504b}
  .mode-list{grid-template-columns:1fr}
  .mode-choice{min-height:45px;padding:9px 12px}
  .mode-choice small{font-size:11px}
- .play-cta{height:50px}
+ .play-cta{height:52px;position:fixed;bottom:calc(10px + env(safe-area-inset-bottom));left:12px;width:calc(100% - 24px);z-index:52;margin:0;box-shadow:0 3px 0 #5c8735,0 0 0 8px #262522c9}
+ .setup-content{padding-bottom:75px}
 }
 @media(max-width:350px){.choice{font-size:10px}.bot-grid-row{gap:2px}.bot-tile{padding:1px}.piece{width:95%;height:95%}}
 @media(max-height:500px) and (orientation:landscape) {
