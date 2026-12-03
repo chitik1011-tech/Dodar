@@ -14,7 +14,7 @@ const LABELS = Object.fromEntries(REVIEW_CATEGORIES.map(item => [item.css, item]
 const label = key => LABELS[key] || { css:'neutral', text:'Без оценки', mark:'·' };
 
 export function whiteScore(result, turn) {
-  if (!result) return null;
+  if (!result || !Number.isFinite(result.score)) return null;
   let points = result.scoreType === 'mate'
     ? (result.score === 0 ? -10000 :
        Math.sign(result.score) * (10000 - Math.min(9000, Math.abs(result.score) * 40)))
