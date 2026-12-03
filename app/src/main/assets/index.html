@@ -38,6 +38,7 @@
                   <button type="button" data-mode="off" class="mode-choice"><strong>Без помощи</strong><small>Без подсказок, только твои ходы</small></button>
                   <button type="button" data-mode="once" class="mode-choice"><strong>Дружеская</strong><small>Одна подсказка за партию</small></button>
                   <button type="button" data-mode="all" class="mode-choice active"><strong>С подсказками</strong><small>Можно просить помощь сколько угодно</small></button>
+                  <button type="button" data-mode="auto" class="mode-choice"><strong>Авто</strong><small>Стрелка лучшего хода перед каждым твоим ходом</small></button>
                 </div>
               </div>
               <div class="setup-field"><div class="setup-field-title">Фигуры</div>
@@ -74,8 +75,8 @@
         <div class="board-shell">
           <div id="board" class="board" role="grid" aria-label="Шахматная доска"></div>
           <svg id="arrowSvg" class="arrows" viewBox="0 0 800 800" aria-hidden="true">
-            <defs><marker id="arrowHead" markerWidth="7" markerHeight="7" refX="5.6" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L6,3 L0,6 Z" fill="#e1ae2f"/></marker></defs>
-            <line id="hintArrow" x1="0" y1="0" x2="0" y2="0" stroke="#e1ae2f" stroke-width="16" stroke-linecap="round" opacity=".92" marker-end="url(#arrowHead)" hidden/>
+            <g id="playedArrow" class="move-arrow" hidden><path id="playedArrowPath"/></g>
+            <g id="hintArrow" class="move-arrow" hidden><path id="hintArrowPath"/></g>
           </svg>
           <div class="board-watermark">DODAR</div>
         </div>
@@ -84,10 +85,19 @@
           <div class="player-description"><b>Ты</b><small id="playerSub">Белые фигуры</small></div>
           <div class="turn-badge" id="playerTurn">Твой ход</div>
         </div>
+        <div id="boardReviewControls" class="board-review-controls" hidden>
+          <div class="review-control-caption"><span id="boardReviewLabel">Начальная позиция</span><span id="moveCursor">0 / 0</span></div>
+          <div class="review-nav board-nav">
+            <button id="firstBtn" type="button" aria-label="Начало">|‹</button><button id="prevBtn" type="button" aria-label="Предыдущий ход">‹</button>
+            <button id="nextBtn" type="button" aria-label="Следующий ход">›</button><button id="lastBtn" type="button" aria-label="Последний ход">›|</button>
+          </div>
+          <div class="review-quick"><button id="boardBestBtn" type="button">Лучший ход</button><button id="boardKeyBtn" type="button">Ключевой момент ›</button><button id="boardExitBtn" type="button">Выйти</button></div>
+          <div id="boardReviewAdvice" class="review-quick-advice"></div>
+        </div>
         <div class="action-card">
           <div id="gameStatus" class="game-status">Новая партия</div>
           <div class="button-row">
-            <button type="button" class="primary" id="hintBtn">Подсказка</button>
+            <button type="button" class="primary" id="hintBtn">Подсказка</button><button type="button" id="autoHintBtn" aria-pressed="false">Авто</button>
             <button type="button" id="undoBtn" title="Отменить ход">Отменить</button>
             <button type="button" id="flipBtn" title="Перевернуть доску">⇅</button>
             <button type="button" id="reviewBtn" class="secondary">Разбор</button>
@@ -112,7 +122,7 @@
             <div class="range-ends"><span>Новичок</span><span>Эксперт</span></div>
             <div class="field-grid">
               <label>Подсказки
-                <select id="hintMode"><option value="off">Без подсказок</option><option value="once">Одна за партию</option><option value="all" selected>Без ограничений</option></select>
+                <select id="hintMode"><option value="off">Без подсказок</option><option value="once">Одна за партию</option><option value="auto">Авто — каждый ход</option><option value="all" selected>Без ограничений</option></select>
               </label>
               <label>Время расчёта
                 <select id="thinkTime"><option value="150">Быстро · 0,15 с</option><option value="350" selected>Средне · 0,35 с</option><option value="1000">Сильно · 1 с</option><option value="2000">Максимум · 2 с</option></select>
@@ -164,11 +174,7 @@
             <button type="button" id="reviewRetryBtn">Попробовать ход</button>
           </div>
           <button type="button" id="reviewNextKeyBtn" class="key-moment-btn">Следующий ключевой момент ›</button>
-          <div class="review-nav">
-            <button id="firstBtn" type="button">|‹</button><button id="prevBtn" type="button">‹</button>
-            <span id="moveCursor">0 / 0</span>
-            <button id="nextBtn" type="button">›</button><button id="lastBtn" type="button">›|</button>
-          </div>
+          
           <button id="analyzeBtn" type="button" class="primary full">✦ Анализировать всю партию</button>
           <button id="exitReviewBtn" type="button" class="full">Вернуться к игре</button>
           <div class="muted tiny review-disclaimer">Локальная оценка: показатели ориентировочные, алгоритмы Chess.com не используются. Метка «Блестящий» означает вероятную хорошую жертву, а не официальную оценку.</div>
