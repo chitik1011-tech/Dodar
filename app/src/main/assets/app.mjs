@@ -1,0 +1,633 @@
+import { Chess } from './vendor/chess.mjs';
+import { LocalEngine } from './engine.mjs';
+import { whiteScore, centipawnLoss, labelForLoss, averageAccuracy, toPoints } from './review.mjs';
+
+const $ = id => document.getElementById(id);
+const FILES = 'abcdefgh';
+const PIECES = {
+  w: {k:'♔',q:'♕',r:'♖',b:'♗',n:'♘',p:'♙'},
+  b: {k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'\u265F\uFE0E'}
+};
+const VALUE = {p:1,n:3,b:3,r:5,q:9,k:100};
+const STORAGE = 'dodar-chess-save-v1';
+const DEFAULTS = {version:'19',color:'w',level:5,hintMode:'all',thinkTime:350};
+const engine = new LocalEngine();
+
+let settings = {...DEFAULTS};
+let chess = new Chess();
+let initialFen = chess.fen();
+let myColor = 'w';
+let flipped = false;
+let selected = null;
+let promotion = null;
+let hint = null;
+let hintUsed = false;
+let busy = false;
+let generation = 0;
+let analysisOn = false;
+let analyzing = false;
+let analysisToken = 0;
+let report = null;
+let viewIndex = 0;
+let lastMove = null;
+let importActive = false;
+let toastTimer = null;
+
+engine.onStatus = message => {
+  $('engineBadge').textContent = message;
+  $('engineDot').classList.toggle('ready', message.includes('готов'));
+  $('engineDot').classList.toggle('error', message.includes('Ошибка'));
+};
+
+function toast(message) {
+  const box = $('toast');
+  box.textContent = message;
+  box.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { box.hidden = true; }, 3000);
+}
+
+function saved() {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE) || 'null');
+  } catch { return null; }
+}
+
+function persist() {
+  try {
+    localStorage.setItem(STORAGE, JSON.stringify({
+      settings, pgn:chess.pgn(), initialFen, myColor, hintUsed
+    }));
+  } catch { /* Storage is optional. */ }
+}
+
+function syncForm() {
+  $('engineVersion').value = settings.version;
+  $('playColor').value = settings.color;
+  $('levelInput').value = String(settings.level);
+  $('levelLabel').textContent = settings.level + ' / 10';
+  $('hintMode').value = settings.hintMode;
+  $('thinkTime').value = String(settings.thinkTime);
+}
+
+function readForm() {
+  settings.version = $('engineVersion').value;
+  settings.color = $('playColor').value;
+  settings.level = Number($('levelInput').value);
+  settings.hintMode = $('hintMode').value;
+  settings.thinkTime = Number($('thinkTime').value);
+  $('levelLabel').textContent = settings.level + ' / 10';
+  persist();
+  refresh();
+}
+
+function loadSaved() {
+  const data = saved();
+  if (!data) return;
+  settings = {...DEFAULTS, ...data.settings};
+  initialFen = data.initialFen || new Chess().fen();
+  myColor = data.myColor === 'b' ? 'b' : 'w';
+  hintUsed = !!data.hintUsed;
+  flipped = myColor === 'b';
+  if (data.pgn) {
+    try {
+      chess.loadPgn(data.pgn);
+    } catch (error) {
+      console.warn('Saved PGN cannot be loaded:', error);
+      chess = new Chess();
+      initialFen = chess.fen();
+      hintUsed = false;
+    }
+  }
+  const history = chess.history({verbose:true});
+  lastMove = history.length ? history[history.length - 1] : null;
+}
+
+function checkTurn() {
+  return !analysisOn && !busy && !chess.isGameOver() && chess.turn() === myColor;
+}
+
+function squareFor(row,col) {
+  return flipped ? FILES[7 - col] + String(1 + row)
+                 : FILES[col] + String(8 - row);
+}
+
+function pointFor(square) {
+  const x = FILES.indexOf(square[0]);
+  const rank = Number(square[1]);
+  return flipped
+    ? {x:(7 - x) * 100 + 50, y:(rank - 1) * 100 + 50}
+    : {x:x * 100 + 50, y:(8 - rank) * 100 + 50};
+}
+
+function displayChess() {
+  if (!analysisOn || !report) return chess;
+  return new Chess(report.positions[viewIndex] || initialFen);
+}
+
+function setArrow(uci) {
+  const line = $('hintArrow');
+  if (!uci || !/^[a-h][1-8][a-h][1-8]/.test(uci)) {
+    line.hidden = true;
+    return;
+  }
+  const from = pointFor(uci.slice(0,2));
+  const to = pointFor(uci.slice(2,4));
+  const dx = to.x - from.x, dy = to.y - from.y;
+  const len = Math.hypot(dx,dy) || 1;
+  const inset = Math.min(20, len / 5);
+  line.setAttribute('x1', String(from.x + dx / len * 10));
+  line.setAttribute('y1', String(from.y + dy / len * 10));
+  line.setAttribute('x2', String(to.x - dx / len * inset));
+  line.setAttribute('y2', String(to.y - dy / len * inset));
+  line.hidden = false;
+}
+
+function renderBoard() {
+  const game = displayChess();
+  const active = analysisOn ? null : selected;
+  const legal = active && checkTurn()
+    ? game.moves({square:active,verbose:true}).map(move => move.to)
+    : [];
+  const visibleHint = analysisOn
+    ? (report?.best?.[viewIndex] || null)
+    : (hint?.fen === chess.fen() ? hint.move : null);
+  const from = visibleHint?.slice(0,2);
+  const to = visibleHint?.slice(2,4);
+  const checkedSquare = game.isCheck()
+    ? (() => {
+        for (const file of FILES) for (let rank=1;rank<=8;rank++) {
+          const s=file+rank, p=game.get(s);
+          if(p?.type==='k' && p.color===game.turn()) return s;
+        }
+        return null;
+      })()
+    : null;
+  const board = $('board');
+  const fragment = document.createDocumentFragment();
+  for(let row=0;row<8;row++){
+    for(let col=0;col<8;col++){
+      const sq = squareFor(row,col);
+      const piece = game.get(sq);
+      const cell = document.createElement('button');
+      cell.type='button';
+      cell.className = 'square ' + ((row+col)%2===0 ? 'light' : 'dark');
+      if(lastMove && !analysisOn && (lastMove.from===sq || lastMove.to===sq)) cell.classList.add('last');
+      if(active===sq) cell.classList.add('selected');
+      if(legal.includes(sq)) {
+        cell.classList.add('possible');
+        if(piece) cell.classList.add('occupied');
+      }
+      if(checkedSquare===sq) cell.classList.add('checked');
+      if(from===sq) cell.classList.add('hint-from');
+      if(to===sq) cell.classList.add('hint-to');
+      cell.dataset.square = sq;
+      cell.setAttribute('role','gridcell');
+      cell.setAttribute('aria-label',sq+(piece ? ' '+piece.color+piece.type:''));
+      if(piece){
+        const glyph=document.createElement('span');
+        glyph.className='piece '+(piece.color==='w'?'white':'black');
+        glyph.textContent=PIECES[piece.color][piece.type];
+        cell.appendChild(glyph);
+      }
+      if(col===0){
+        const label=document.createElement('span');
+        label.className='coord rank';
+        label.textContent=sq[1];
+        cell.appendChild(label);
+      }
+      if(row===7){
+        const label=document.createElement('span');
+        label.className='coord file';
+        label.textContent=sq[0];
+        cell.appendChild(label);
+      }
+      fragment.appendChild(cell);
+    }
+  }
+  board.replaceChildren(fragment);
+  setArrow(visibleHint);
+}
+
+function renderHistory() {
+  const history = chess.history({verbose:true});
+  const container = $('moves');
+  $('moveCount').textContent = history.length + ' полуходов';
+  if(!history.length) {
+    container.innerHTML = '<div class="empty">Сделай первый ход</div>';
+    return;
+  }
+  const frag=document.createDocumentFragment();
+  for(let i=0;i<history.length;i+=2){
+    const row=document.createElement('div');
+    row.className='moves-row';
+    const number=document.createElement('span');
+    number.className='move-no';
+    number.textContent=String(Math.floor(i/2)+1)+'.';
+    row.appendChild(number);
+    for(const moveIndex of [i,i+1]){
+      const cell=document.createElement('span');
+      cell.className='move-cell';
+      if(history[moveIndex]){
+        const move=history[moveIndex];
+        cell.textContent=move.san;
+        if(analysisOn && viewIndex===moveIndex+1)cell.classList.add('active');
+        if(analysisOn && report?.rows?.[moveIndex]){
+          const mark=document.createElement('span');
+          mark.className='mark';
+          mark.textContent=' '+report.rows[moveIndex].label.mark;
+          cell.appendChild(mark);
+        }
+        cell.dataset.ply=String(moveIndex+1);
+        cell.addEventListener('click',()=>{if(analysisOn){viewIndex=moveIndex+1;refresh();}});
+      }
+      row.appendChild(cell);
+    }
+    frag.appendChild(row);
+  }
+  container.replaceChildren(frag);
+}
+
+function statusText() {
+  if (analysisOn) return 'Разбор партии · ход ' + viewIndex + ' из ' + chess.history().length;
+  if (chess.isCheckmate()) return (chess.turn()===myColor ? 'Поражение' : 'Победа') + ' · Мат!';
+  if (chess.isStalemate()) return 'Ничья · Пат';
+  if (chess.isThreefoldRepetition()) return 'Ничья · Повторение позиции';
+  if (chess.isInsufficientMaterial()) return 'Ничья · Недостаточно материала';
+  if (chess.isDraw()) return 'Ничья';
+  if (busy) return 'Stockfish рассчитывает ход…';
+  if (chess.isCheck()) return 'Шах! ' + (checkTurn() ? 'Защищай короля' : 'Ход Stockfish');
+  return checkTurn() ? 'Твой ход' : 'Ход Stockfish';
+}
+
+function refresh() {
+  renderBoard();
+  renderHistory();
+  $('gameStatus').textContent=statusText();
+  $('opponentName').textContent='Stockfish '+settings.version+' Lite';
+  $('opponentSub').textContent='Уровень '+settings.level+' / 10';
+  $('playerSub').textContent=myColor==='w'?'Белые фигуры':'Чёрные фигуры';
+  $('playerTurn').textContent=checkTurn()?'Твой ход':'';
+  $('opponentTurn').textContent=!analysisOn && !chess.isGameOver() && chess.turn()!==myColor?'Думает…':'';
+  const hintsOff=settings.hintMode==='off';
+  $('hintBtn').disabled=analysisOn || !checkTurn() || hintsOff || (settings.hintMode==='once' && hintUsed);
+  $('hintBtn').textContent=settings.hintMode==='once'?'✦ Одна подсказка':'✦ Подсказка';
+  $('undoBtn').disabled=analysisOn || !chess.history().length;
+  $('reviewBtn').disabled=!chess.history().length;
+  $('reviewPanel').hidden=!analysisOn;
+  $('reviewBtn').textContent=analysisOn?'▤ Разбор открыт':'▤ Анализ';
+  if (analysisOn) {
+    $('hintDescription').textContent='Бесплатный разбор партии: оценка, точность и лучший ход.';
+    renderReview();
+  } else if (hint && hint.fen===chess.fen()){
+    $('hintDescription').textContent='Совет движка: '+hint.move.slice(0,2)+' → '+hint.move.slice(2,4)+'.';
+  } else if (hintsOff) {
+    $('hintDescription').textContent='Подсказки отключены.';
+  } else if(settings.hintMode==='once'){
+    $('hintDescription').textContent=hintUsed?'Единственная подсказка использована.':'Доступна одна подсказка за партию.';
+  } else {
+    $('hintDescription').textContent='Можно запросить сколько угодно подсказок.';
+  }
+}
+
+function hidePromotion() {
+  promotion=null;
+  $('promotionDialog').hidden=true;
+  $('promotionChoices').replaceChildren();
+}
+
+function attemptMove(from,to,piece='q') {
+  if(!checkTurn()) return;
+  let move;
+  try {
+    move=chess.move({from,to,promotion:piece});
+  } catch {
+    toast('Недопустимый ход');
+    return;
+  }
+  if(!move){toast('Недопустимый ход');return;}
+  selected=null;
+  hint=null;
+  lastMove=move;
+  generation++;
+  hidePromotion();
+  persist();
+  refresh();
+  if(!chess.isGameOver()) void makeEngineMove(generation);
+  else toast(statusText());
+}
+
+function showPromotion(from,to) {
+  promotion={from,to};
+  const choices=$('promotionChoices');
+  choices.replaceChildren();
+  for(const name of ['q','r','b','n']){
+    const b=document.createElement('button');
+    b.type='button';
+    b.textContent=PIECES[myColor][name];
+    b.title=name.toUpperCase();
+    b.addEventListener('click',()=>attemptMove(from,to,name));
+    choices.appendChild(b);
+  }
+  $('promotionDialog').hidden=false;
+}
+
+function selectSquare(sq) {
+  if(!checkTurn()) return;
+  const piece=chess.get(sq);
+  if(piece && piece.color===myColor){
+    selected=selected===sq?null:sq;
+    refresh();
+    return;
+  }
+  if(!selected)return;
+  const candidates=chess.moves({square:selected,verbose:true}).filter(m=>m.to===sq);
+  if(!candidates.length) {
+    selected=null;
+    refresh();
+    return;
+  }
+  if(candidates.some(m=>m.promotion)){
+    showPromotion(selected,sq);
+    return;
+  }
+  attemptMove(selected,sq);
+}
+
+async function makeEngineMove(gen) {
+  if(analysisOn || chess.isGameOver() || chess.turn()===myColor) return;
+  const fen=chess.fen();
+  busy=true;
+  refresh();
+  try {
+    const result=await engine.search(fen, {
+      version:settings.version,level:settings.level,ms:settings.thinkTime
+    });
+    if(gen!==generation || analysisOn || result.cancelled || chess.fen()!==fen)return;
+    if(!result.move) throw new Error('Движок не нашёл ход');
+    const move=chess.move({
+      from:result.move.slice(0,2),to:result.move.slice(2,4),
+      promotion:result.move[4]||'q'
+    });
+    lastMove=move;
+    hint=null;
+    persist();
+  } catch(error) {
+    if(gen===generation)toast('Ошибка Stockfish: '+error.message);
+  } finally {
+    if(gen===generation){
+      busy=false;
+      refresh();
+    }
+  }
+}
+
+async function requestHint() {
+  if(!checkTurn() || settings.hintMode==='off')return;
+  if(settings.hintMode==='once' && hintUsed)return;
+  const fen=chess.fen();
+  const gen=generation;
+  if(settings.hintMode==='once'){
+    hintUsed=true;
+    persist();
+  }
+  $('hintBtn').disabled=true;
+  $('hintDescription').textContent='Считаю лучший ход…';
+  try {
+    const result=await engine.search(fen, {
+      version:settings.version,level:10,ms:Math.max(350,settings.thinkTime)
+    });
+    if(gen!==generation || analysisOn || result.cancelled || chess.fen()!==fen)return;
+    if(!result.move)throw new Error('Нет подходящего хода');
+    hint={fen,move:result.move};
+  } catch(error){
+    if(gen===generation)toast('Подсказка: '+error.message);
+  }
+  if(gen===generation)refresh();
+}
+
+function newGame(){
+  analysisToken++;
+  generation++;
+  engine.cancel();
+  chess=new Chess();
+  initialFen=chess.fen();
+  myColor=settings.color==='random'?(Math.random()<.5?'w':'b'):settings.color;
+  flipped=myColor==='b';
+  selected=null;lastMove=null;hint=null;hintUsed=false;
+  busy=false;analysisOn=false;analyzing=false;report=null;viewIndex=0;
+  $('settingsDetails').open=false;
+  $('progressBar').style.width='0%';
+  persist();
+  refresh();
+  if(myColor==='b')void makeEngineMove(generation);
+}
+
+function undo(){
+  if(analysisOn)return;
+  generation++;
+  engine.cancel();
+  hint=null;selected=null;busy=false;
+  if(chess.history().length)chess.undo();
+  if(chess.history().length && chess.turn()!==myColor)chess.undo();
+  const all=chess.history({verbose:true});
+  lastMove=all.length?all[all.length-1]:null;
+  persist();
+  refresh();
+}
+
+function buildPositions(){
+  const history=chess.history({verbose:true});
+  const game=new Chess(initialFen);
+  const positions=[game.fen()];
+  for(const move of history){
+    game.move({from:move.from,to:move.to,promotion:move.promotion||'q'});
+    positions.push(game.fen());
+  }
+  return {history,positions};
+}
+
+function enterReview(){
+  if(!chess.history().length){toast('Сначала сыграй партию');return;}
+  generation++;
+  engine.cancel();
+  busy=false;
+  selected=null;
+  analysisOn=true;
+  analyzing=false;
+  analysisToken++;
+  const {history,positions}=buildPositions();
+  report={history,positions,scores:Array(positions.length).fill(null),
+    best:Array(positions.length).fill(null),rows:[],complete:false};
+  viewIndex=positions.length-1;
+  refresh();
+  void analyzeGame();
+}
+
+function leaveReview(){
+  analysisToken++;
+  engine.cancel();
+  analysisOn=false;
+  analyzing=false;
+  report=null;
+  hint=null;
+  refresh();
+  if(!chess.isGameOver() && chess.turn()!==myColor)void makeEngineMove(generation);
+}
+
+function sacrificeAfter(fen,move) {
+  if(move.piece==='p' || move.piece==='k')return false;
+  const board=new Chess(fen);
+  try {
+    board.move({from:move.from,to:move.to,promotion:move.promotion||'q'});
+    const dangerous=board.moves({verbose:true}).some(m =>
+      m.to===move.to && m.captured===move.piece &&
+      VALUE[m.piece] < VALUE[move.piece] &&
+      VALUE[move.captured || 'p'] <= VALUE[m.piece]);
+    return dangerous;
+  }catch{return false;}
+}
+
+function renderReview() {
+  if(!report)return;
+  const total=report.history.length;
+  viewIndex=Math.max(0,Math.min(total,viewIndex));
+  const scored=report.scores.filter(Number.isFinite).length;
+  $('moveCursor').textContent=viewIndex+' / '+total;
+  $('progressBar').style.width=Math.round(scored / report.scores.length * 100)+'%';
+  $('whiteAccuracy').textContent=report.rows.length ? String(averageAccuracy(report.rows,'w') ?? '—')+'%' : '—';
+  $('blackAccuracy').textContent=report.rows.length ? String(averageAccuracy(report.rows,'b') ?? '—')+'%' : '—';
+  $('evalChart').setAttribute('d',toPoints(report.scores.map(s=>s ?? 0)));
+  const score=report.scores[viewIndex];
+  $('positionScore').textContent=Number.isFinite(score) ? (score>=0?'+':'')+(score/100).toFixed(2) : '—';
+  if(viewIndex===0){
+    $('reviewMove').textContent='Начальная позиция';
+  }else{
+    const move=report.history[viewIndex-1];
+    const row=report.rows[viewIndex-1];
+    const number=Math.floor((viewIndex+1)/2)+(move.color==='w'?'.':'…');
+    $('reviewMove').textContent=number+' '+move.san+' · '+(row?.label?.text||'Без оценки')+
+      (row?.loss!==null&&row?.loss!==undefined?' · потеря '+Math.round(row.loss)+' cp':'')+
+      (report.best[viewIndex-1]?' · лучший ход: '+report.best[viewIndex-1]:'');
+  }
+  $('firstBtn').disabled=viewIndex===0;
+  $('prevBtn').disabled=viewIndex===0;
+  $('nextBtn').disabled=viewIndex===total;
+  $('lastBtn').disabled=viewIndex===total;
+  $('analyzeBtn').disabled=analyzing;
+  $('analyzeBtn').textContent=analyzing?'Stockfish анализирует…':report.complete?'↻ Пересчитать партию':'✦ Анализировать всю партию';
+}
+
+async function analyzeGame() {
+  if(!report || analyzing)return;
+  analysisToken++;
+  const token=analysisToken;
+  analyzing=true;
+  const data=report;
+  const count=data.positions.length;
+  data.scores.fill(null);
+  data.best.fill(null);
+  data.rows=[];
+  data.complete=false;
+  $('reviewProgress').textContent='Запускаю Stockfish '+settings.version+' Lite…';
+  renderReview();
+  try {
+    for(let i=0;i<count;i++){
+      if(token!==analysisToken || !analysisOn)return;
+      const fen=data.positions[i],side=fen.split(' ')[1];
+      const result=await engine.search(fen,{
+        version:settings.version,level:10,ms:250
+      });
+      if(token!==analysisToken || !analysisOn)return;
+      data.scores[i]=whiteScore(result,side);
+      data.best[i]=result.move;
+      $('reviewProgress').textContent='Анализ позиции '+(i+1)+' из '+count;
+      if(i%2===0 || i===count-1)refresh();
+    }
+    data.rows=data.history.map((move,i)=>{
+      const loss=centipawnLoss(data.scores[i],data.scores[i+1],move.color);
+      return {
+        move,mover:move.color,loss,
+        label:labelForLoss(loss,sacrificeAfter(data.positions[i],move))
+      };
+    });
+    data.complete=true;
+    $('reviewProgress').textContent='Готово: '+data.history.length+
+      ' полуходов. Использован локальный Stockfish '+settings.version+' Lite.';
+    toast('Полный разбор готов');
+  }catch(error){
+    if(token===analysisToken){
+      $('reviewProgress').textContent='Ошибка анализа: '+error.message;
+      toast('Не удалось рассчитать: '+error.message);
+    }
+  }finally{
+    if(token===analysisToken){
+      analyzing=false;
+      refresh();
+    }
+  }
+}
+
+function sharePgn(){
+  const pgn=chess.pgn();
+  if(!pgn){toast('Нет ходов для экспорта');return;}
+  if(window.DodarAndroid?.sharePgn)window.DodarAndroid.sharePgn(pgn);
+  else if(navigator.share)void navigator.share({text:pgn,title:'Dodar Chess'});
+  else if(navigator.clipboard)void navigator.clipboard.writeText(pgn).then(()=>toast('PGN скопирован'));
+  else toast('Поделиться PGN сейчас не удалось');
+}
+
+function loadPgn(){
+  const pgn=$('pgnInput').value.trim();
+  if(!pgn){toast('Вставь PGN');return;}
+  const newChess=new Chess();
+  try {newChess.loadPgn(pgn);}catch(error){toast('Ошибка PGN: '+error.message);return;}
+  generation++;
+  engine.cancel();
+  chess=newChess;
+  const headers=chess.getHeaders();
+  initialFen=headers.FEN||new Chess().fen();
+  myColor='w';flipped=false;
+  selected=null;hint=null;hintUsed=false;busy=false;
+  const history=chess.history({verbose:true});
+  lastMove=history[history.length-1]||null;
+  persist();
+  $('importBox').hidden=true;
+  enterReview();
+}
+
+$('board').addEventListener('click', event => {
+  const cell=event.target.closest('.square');
+  if(cell)selectSquare(cell.dataset.square);
+});
+$('newGameBtn').addEventListener('click',()=>{readForm();newGame();});
+$('engineVersion').addEventListener('change',readForm);
+$('playColor').addEventListener('change',readForm);
+$('hintMode').addEventListener('change',readForm);
+$('thinkTime').addEventListener('change',readForm);
+$('levelInput').addEventListener('input',readForm);
+$('undoBtn').addEventListener('click',undo);
+$('hintBtn').addEventListener('click',()=>void requestHint());
+$('flipBtn').addEventListener('click',()=>{flipped=!flipped;refresh();});
+$('reviewBtn').addEventListener('click',()=>analysisOn?leaveReview():enterReview());
+$('exitReviewBtn').addEventListener('click',leaveReview);
+$('analyzeBtn').addEventListener('click',()=>void analyzeGame());
+$('firstBtn').addEventListener('click',()=>{viewIndex=0;refresh();});
+$('prevBtn').addEventListener('click',()=>{viewIndex--;refresh();});
+$('nextBtn').addEventListener('click',()=>{viewIndex++;refresh();});
+$('lastBtn').addEventListener('click',()=>{viewIndex=report?.history?.length||0;refresh();});
+$('shareBtn').addEventListener('click',sharePgn);
+$('importToggleBtn').addEventListener('click',()=>{$('importBox').hidden=!$('importBox').hidden;});
+$('importBtn').addEventListener('click',loadPgn);
+$('cancelPromotionBtn').addEventListener('click',hidePromotion);
+window.dodarBack=()=>{
+  if(!$('promotionDialog').hidden){hidePromotion();return;}
+  if(analysisOn){leaveReview();return;}
+  if($('settingsDetails').open){$('settingsDetails').open=false;return;}
+  toast('Используй кнопку «Назад», чтобы отменить ход');
+};
+
+loadSaved();
+syncForm();
+refresh();
+if(!chess.isGameOver() && chess.turn()!==myColor)void makeEngineMove(generation);
