@@ -45,6 +45,10 @@ test('offline play, Stockfish response, hint and full review', { timeout: 125000
     assert.equal(await page.locator('#opponentName').innerText(),'Лена');
     const queen=page.locator('[data-square="d1"] img.piece');
     assert.match(await queen.getAttribute('src'),/^data:image\/svg\+xml/);
+    await page.locator('[data-square="e2"]').click();
+    assert.equal(await page.locator('[data-square="e2"]').evaluate(e=>e.classList.contains('selected')),true);
+    await page.locator('[data-square="e2"]').click();
+    assert.equal(await page.locator('[data-square="e2"]').evaluate(e=>e.classList.contains('selected')),false);
     const from=await page.locator('[data-square="e2"]').boundingBox();
     const to=await page.locator('[data-square="e4"]').boundingBox();
     await page.mouse.move(from.x+from.width/2,from.y+from.height/2);
