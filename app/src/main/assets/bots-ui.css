@@ -235,3 +235,21 @@ body.review-mode .analysis-panel{order:-1}
  body.review-mode .board-shell{max-width:min(100%,calc(100dvh - 260px))}
 }
 @media(prefers-reduced-motion:reduce){.square,.square .piece{transition:none!important}}
+
+
+/* Same-device multiplayer and clocks. */
+[hidden]{display:none!important}
+.match-choices{margin:0 0 16px}
+.match-choices .choice{font-size:14px;min-height:44px}
+.friend-setup .setup-layout{display:block;max-width:620px;margin:auto}
+.friend-info{padding:16px 14px;background:#393733;border-radius:6px;display:grid;gap:7px}
+.friend-info small,.clock-note{color:#bab6af;font-size:12px;line-height:1.45}
+.clock-note{display:block;margin-top:8px}
+.coach-check{display:flex;align-items:center;gap:9px;font-size:14px;font-weight:650;cursor:pointer}
+.coach-check input{width:20px;height:20px;accent-color:#81b64c}
+.chess-clock{min-width:76px;text-align:center;padding:8px 10px;background:#45433f;color:#c7c4be;border-radius:5px;font-weight:800;font-size:24px;line-height:1;font-variant-numeric:tabular-nums}
+.chess-clock.clock-active{background:#eeede8;color:#2e2c29}
+.chess-clock.clock-low{background:#993b32;color:#fff}
+.corner-hint{position:absolute;right:5px;bottom:5px;z-index:8;pointer-events:none;user-select:none;background:#242522b8;color:#f5f5ee;padding:4px 6px;border-radius:4px;font-size:11px;font-weight:600;opacity:.72;font-variant-numeric:tabular-nums;letter-spacing:.1px}
+.bullet-mode .square,.bullet-mode .piece,.bullet-mode .drag-ghost,.bullet-mode button{transition:none!important;animation:none!important}
+@media(max-width:740px){.chess-clock{min-width:69px;font-size:21px;padding:8px}.friend-setup .setup-content{padding-bottom:85px}}

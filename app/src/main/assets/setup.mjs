@@ -19,7 +19,7 @@ export function portraitFor(bot) {
 export function initializeBotMenu({settings,onStart,onClose}) {
   const state={botId:settings.botId||'tim',color:settings.color||'w',
     mode:settings.hintMode||'all',pieces:settings.pieces||'classic',
-    board:settings.board||'green'};
+    board:settings.board||'green',match:settings.match||'bot',time:String(settings.time||0),friendCoach:!!settings.friendCoach};
   const selectBot=id=>{
     state.botId=id;
     const bot=botById(id);
@@ -85,13 +85,25 @@ export function initializeBotMenu({settings,onStart,onClose}) {
   const repaintChoices=()=>{
     for(const [holder,key,value] of [
       ['colorChoices','color',state.color],['modeChoices','mode',state.mode],
-      ['pieceChoices','pieces',state.pieces],['boardChoices','board',state.board]
+      ['pieceChoices','pieces',state.pieces],['boardChoices','board',state.board],
+      ['matchChoices','match',state.match],['timeChoices','time',state.time]
     ]) for(const button of $(holder).querySelectorAll('button')){
       const active=button.dataset[key]===value;
       button.classList.toggle('active',active);
       button.setAttribute('aria-pressed',String(active));
     }
   };
+  function paintMatch(){
+    const friend=state.match==='friend';
+    for(const id of ['botSetupInfo','botGrid','botColorField','botModeField'])$(id).hidden=friend;
+    $('friendInfo').hidden=!friend;$('friendCoachField').hidden=!friend;
+    $('friendCoach').checked=state.friendCoach;
+    $('setupScreen').classList.toggle('friend-setup',friend);
+  }
+  bind('matchChoices','match','match');
+  $('matchChoices').addEventListener('click',paintMatch);
+  bind('timeChoices','time','time');
+  $('friendCoach').addEventListener('change',()=>{state.friendCoach=$('friendCoach').checked;});
   bind('colorChoices','color','color');
   bind('modeChoices','mode','mode');
   bind('pieceChoices','pieces','pieces');
@@ -108,6 +120,10 @@ export function initializeBotMenu({settings,onStart,onClose}) {
     state.mode=settings.hintMode||'all';
     state.pieces=settings.pieces||'classic';
     state.board=settings.board||'green';
+    state.match=settings.match||'bot';
+    state.time=String(settings.time||0);
+    state.friendCoach=!!settings.friendCoach;
+    paintMatch();
     $('setupScreen').hidden=false;
     document.body.classList.add('setup-open');
     $('closeSetupBtn').hidden=false;
@@ -123,5 +139,6 @@ export function initializeBotMenu({settings,onStart,onClose}) {
   });
   selectBot(state.botId);
   repaintChoices();
+  paintMatch();
   return {open,close,isOpen:()=>!$('setupScreen').hidden};
 }

@@ -11,7 +11,7 @@ const types = {'.html':'text/html','.mjs':'text/javascript','.js':'text/javascri
 const EXE = process.env.CHROME_BIN ||
   ['/usr/bin/google-chrome','/usr/bin/chromium','/usr/bin/chromium-browser'].find(existsSync);
 
-test('offline play, Stockfish response, hint and full review', { timeout: 180000 }, async () => {
+test('offline play, Stockfish response, hint and full review', { timeout: 240000 }, async () => {
   assert.ok(EXE, 'Chrome/Chromium browser must be installed to smoke-test the APK web UI');
   const server = createServer((req,res)=>{
     const pathname = new URL(req.url,'http://127.0.0.1').pathname;
@@ -97,6 +97,39 @@ test('offline play, Stockfish response, hint and full review', { timeout: 180000
     await page.locator('#exitReviewBtn').click();
     await page.locator('#openBotsBtn').click();
     assert.equal(await page.locator('#setupScreen').isVisible(),true);
+    await page.locator('#matchChoices [data-match="friend"]').click();
+    assert.equal(await page.locator('#botGrid').isVisible(),false);
+    await page.locator('#timeChoices [data-time="60"]').click();
+    await page.locator('#friendCoach').check();
+    await page.locator('#launchGameBtn').click();
+    assert.equal(await page.locator('#opponentName').innerText(),'Чёрные');
+    assert.equal(await page.locator('#playerName').innerText(),'Белые');
+    assert.equal(await page.locator('#bottomClock').innerText(),'1:00');
+    assert.equal(await page.locator('body').evaluate(e=>e.classList.contains('bullet-mode')),true);
+    await page.waitForFunction(()=>!document.querySelector('#cornerHint').hidden,null,{timeout:45000});
+    assert.match(await page.locator('#cornerHint').innerText(),/Совет: [a-h][1-8]–[a-h][1-8]/);
+    assert.equal(await page.locator('#hintArrow').getAttribute('hidden'),'');
+    await page.locator('[data-square="e2"]').click();
+    await page.locator('[data-square="e4"]').click();
+    assert.equal(await page.locator('[data-square="e4"] img.piece').count(),1);
+    assert.equal(await page.locator('#topClock').evaluate(e=>e.classList.contains('clock-active')),true);
+    assert.equal(await page.locator('#cornerHint').isVisible(),false);
+    await page.locator('[data-square="e7"]').click();
+    await page.locator('[data-square="e5"]').click();
+    assert.equal(await page.locator('[data-square="e5"] img.piece').count(),1);
+    assert.equal(await page.locator('#bottomClock').evaluate(e=>e.classList.contains('clock-active')),true);
+    await page.waitForFunction(()=>!document.querySelector('#cornerHint').hidden,null,{timeout:45000});
+    await page.locator('#openBotsBtn').click();
+    await page.locator('#timeChoices [data-time="300"]').click();
+    await page.locator('#friendCoach').uncheck();
+    await page.locator('#launchGameBtn').click();
+    assert.equal(await page.locator('#bottomClock').innerText(),'5:00');
+    assert.equal(await page.locator('body').evaluate(e=>e.classList.contains('bullet-mode')),false);
+    await page.locator('#openBotsBtn').click();
+    await page.locator('#timeChoices [data-time="0"]').click();
+    await page.locator('#launchGameBtn').click();
+    assert.equal(await page.locator('#bottomClock').isVisible(),false);
+    assert.equal(await page.locator('#cornerHint').isVisible(),false);
     assert.deepEqual(pageErrors,[]);
   } finally {
     if(browser) await browser.close();
