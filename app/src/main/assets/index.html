@@ -39,6 +39,10 @@
                 </div>
                 <small class="clock-note">В режиме 1 мин анимации отключены.</small>
               </div>
+              <div id="friendFlipField" class="setup-field" hidden>
+                <label class="coach-check"><input id="friendAutoFlip" type="checkbox"> Автопереворот доски</label>
+                <small class="clock-note">После хода сторона следующего игрока оказывается снизу.</small>
+              </div>
               <div id="friendCoachField" class="setup-field" hidden>
                 <label class="coach-check"><input id="friendCoach" type="checkbox"> Тренировка с подсказками для обоих</label>
                 <small class="clock-note">Совет движка — полупрозрачная запись хода в углу доски. Доступен обоим игрокам.</small>
@@ -79,15 +83,15 @@
       </div>
     </div>
     <header class="topbar">
-      <div class="brand"><div class="brand-logo">♟</div><div><b>DODAR</b><small>ИГРА С БОТАМИ</small></div></div>
-      <div class="topbar-actions"><div class="engine-badge"><span id="engineDot" class="dot"></span><span id="engineBadge">Офлайн</span></div><button type="button" id="openBotsBtn" class="top-bots-btn">Новая игра</button></div>
+      <div class="brand"><div class="brand-logo">♟</div><div><b>DODAR</b><small id="brandMode">ОФЛАЙН</small></div></div>
+      <div class="topbar-actions"><div class="engine-badge" title="Локальный движок"><span id="engineDot" class="dot"></span><span id="engineBadge">Офлайн</span></div><button type="button" id="openBotsBtn" class="top-bots-btn">Новая игра</button></div>
     </header>
     <main class="layout">
       <section class="play-column">
         <div class="player-card">
           <div class="avatar bot" id="opponentAvatar" aria-hidden="true"></div>
           <div class="player-description"><b id="opponentName">Тим</b><small id="opponentSub">200 · Новичок</small></div>
-          <div class="turn-badge" id="opponentTurn"> </div><div class="chess-clock" id="topClock" hidden></div>
+          <div class="turn-badge" id="opponentTurn" aria-label="Ход соперника"> </div><div class="chess-clock" id="topClock" hidden></div>
         </div>
         <div class="board-shell">
           <div id="board" class="board" role="grid" aria-label="Шахматная доска"></div>
@@ -100,7 +104,7 @@
         <div class="player-card user-card">
           <div class="avatar human" aria-hidden="true">♔</div>
           <div class="player-description"><b id="playerName">Ты</b><small id="playerSub">Белые фигуры</small></div>
-          <div class="turn-badge" id="playerTurn">Твой ход</div><div class="chess-clock" id="bottomClock" hidden></div>
+          <div class="turn-badge" id="playerTurn" aria-label="Ход игрока">Твой ход</div><div class="chess-clock" id="bottomClock" hidden></div>
         </div>
         <div id="boardReviewControls" class="board-review-controls" hidden>
           <div class="review-control-caption"><span id="boardReviewLabel">Начальная позиция</span><span id="moveCursor">0 / 0</span></div>
@@ -115,16 +119,16 @@
           <div id="gameStatus" class="game-status">Новая партия</div>
           <div class="button-row">
             <button type="button" class="primary" id="hintBtn">Подсказка</button><button type="button" id="autoHintBtn" aria-pressed="false">Авто</button>
-            <button type="button" id="undoBtn" title="Отменить ход">Отменить</button>
-            <button type="button" id="flipBtn" title="Перевернуть доску">⇅</button>
-            <button type="button" id="reviewBtn" class="secondary">Разбор</button>
+            <button type="button" id="undoBtn" title="Отменить ход"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6-5 5 5 5M4 11h10a5 5 0 0 1 5 5v2"/></svg><span>Отменить</span></button>
+            <button type="button" id="flipBtn" title="Перевернуть доску" aria-label="Перевернуть доску"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v15m-4-4 4 4 4-4M17 20V5m-4 4 4-4 4 4"/></svg><span>Доска</span></button><button type="button" id="autoFlipBtn" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-5L3 9m0-5v5h5m-4 4a8 8 0 0 0 14 5l3-3m0 5v-5h-5"/></svg><span>Автоповорот</span></button>
+            <button type="button" id="reviewBtn" class="secondary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5m0 14h16M8 15l4-5 3 3 5-7"/></svg><span id="reviewBtnLabel">Разбор</span></button>
           </div>
           <div id="hintDescription" class="muted small">Подсказки работают локально.</div>
         </div>
       </section>
       <aside class="right-column">
-        <details id="settingsDetails" class="panel" open>
-          <summary class="panel-heading"><span><span class="overline">ИГРА С БОТОМ</span><strong>Настройки партии</strong></span><span class="chevron">⌄</span></summary>
+        <details id="settingsDetails" class="panel">
+          <summary class="panel-heading"><span><span class="overline">ЛОКАЛЬНАЯ ИГРА</span><strong>Настройки партии</strong></span><span class="chevron">⌄</span></summary>
           <div class="settings-content">
             <div class="field-grid">
               <label>Движок
@@ -145,12 +149,12 @@
                 <select id="thinkTime"><option value="150">Быстро · 0,15 с</option><option value="350" selected>Средне · 0,35 с</option><option value="1000">Сильно · 1 с</option><option value="2000">Максимум · 2 с</option></select>
               </label>
             </div>
-            <button id="newGameBtn" type="button" class="primary full">Выбрать другого бота</button>
+            <button id="newGameBtn" type="button" class="primary full">Новая партия</button>
           </div>
         </details>
         <section class="panel moves-panel">
           <div class="panel-heading plain">
-            <span><span class="overline">ПАРТИЯ</span><strong>История ходов</strong></span>
+            <span><strong>Ходы</strong></span>
             <span id="moveCount" class="chip">0 ходов</span>
           </div>
           <div id="moves" class="moves-list"><div class="empty">Сделай первый ход</div></div>
