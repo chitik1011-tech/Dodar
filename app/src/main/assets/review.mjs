@@ -16,7 +16,8 @@ const label = key => LABELS[key] || { css:'neutral', text:'Без оценки',
 export function whiteScore(result, turn) {
   if (!result) return null;
   let points = result.scoreType === 'mate'
-    ? Math.sign(result.score) * (10000 - Math.min(9000, Math.abs(result.score) * 40))
+    ? (result.score === 0 ? -10000 :
+       Math.sign(result.score) * (10000 - Math.min(9000, Math.abs(result.score) * 40)))
     : result.score;
   if (!Number.isFinite(points)) return null;
   return turn === 'w' ? points : -points;
