@@ -97,16 +97,18 @@ export function rankHumanMoves(game,elo,rng=Math.random){
       if(noticeMate)score+=100000;
       else score-=350; // missed mate is not deliberately selected as a reward
     }
-    game.move({from:move.from,to:move.to,promotion:move.promotion||'q'});
-    try{
-      if(noticeSafety){
-        const after=exposure(game,color);
-        // Prefer saving a hanging piece and avoid exposing a queen/rook.
-        score-=after*1.12;
-        score+=Math.max(0,before-after)*.32;
-      }
-      if(game.isStalemate()&&score>100)score-=150;
-    }finally{game.undo();}
+    if(noticeSafety || score>100){
+      game.move({from:move.from,to:move.to,promotion:move.promotion||'q'});
+      try{
+        if(noticeSafety){
+          const after=exposure(game,color);
+          // Prefer saving a hanging piece and avoid exposing a queen/rook.
+          score-=after*1.12;
+          score+=Math.max(0,before-after)*.32;
+        }
+        if(score>100&&!move.san.includes('#')&&game.isStalemate())score-=150;
+      }finally{game.undo();}
+    }
     ranked.push({move,score});
   }
   return ranked.sort((a,b)=>b.score-a.score);
