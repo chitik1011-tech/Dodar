@@ -93,11 +93,17 @@ export class LocalEngine {
       const score = line.match(/\bscore\s+(cp|mate)\s+(-?\d+)/);
       const depth = line.match(/\bdepth\s+(\d+)/);
       const pv = line.match(/\bpv\s+([a-h][1-8][a-h][1-8][qrbn]?)/);
-      if (score && (!line.includes('multipv') || /\bmultipv 1\b/.test(line))) {
-        task.evalType = score[1];
-        task.evalNumber = Number(score[2]);
-        task.depth = depth ? Number(depth[1]) : task.depth;
-        if (pv) task.pv = pv[1];
+      const rank = Number(line.match(/\bmultipv\s+(\d+)/)?.[1] || 1);
+      const currentDepth = Number(depth?.[1] || 0);
+      if (score && rank <= task.multiPV && currentDepth >= (task.lines[rank]?.depth || 0)) {
+        task.lines[rank] = { scoreType:score[1], score:Number(score[2]),
+          depth:currentDepth, move:pv?.[1] || null };
+        if (rank === 1) {
+          task.evalType = score[1];
+          task.evalNumber = Number(score[2]);
+          task.depth = currentDepth;
+          if (pv) task.pv = pv[1];
+        }
       }
     }
     if (line.startsWith('bestmove ')) {
@@ -108,6 +114,8 @@ export class LocalEngine {
         score: task.evalNumber,
         depth: task.depth,
         pv: task.pv,
+        alternatives: Object.entries(task.lines).map(([rank, item]) =>
+          ({ rank:Number(rank), ...item })).sort((a,b) => a.rank-b.rank),
         cancelled: task.cancelled
       });
     }
@@ -123,19 +131,20 @@ export class LocalEngine {
   }
 
   // Serializes UCI commands so an old bestmove cannot be misattributed.
-  search(fen, { version = '19', level = 10, ms = 500 } = {}) {
+  search(fen, { version = '19', level = 10, ms = 500, multiPV = 1 } = {}) {
     const next = this.queue.catch(() => {}).then(async () => {
       await this.boot(version);
       const strength = Math.max(0, Math.min(20, Math.round((Number(level) - 1) * 20 / 9)));
       const duration = Math.max(70, Math.min(10000, Math.round(Number(ms))));
       this.send('setoption name UCI_LimitStrength value false');
       this.send('setoption name Skill Level value ' + strength);
-      this.send('setoption name MultiPV value 1');
+      const lineCount = Math.max(1, Math.min(3, Math.round(Number(multiPV) || 1)));
+      this.send('setoption name MultiPV value ' + lineCount);
       this.send('position fen ' + fen);
       return new Promise((resolve, reject) => {
         const task = {
           resolve, reject, depth: 0, evalType: 'cp', evalNumber: 0,
-          pv: null, cancelled: false, timer: null
+          pv: null, multiPV:lineCount, lines:{}, cancelled: false, timer: null
         };
         task.timer = setTimeout(() => {
           this.finish(new Error('Превышено время расчёта позиции'));
