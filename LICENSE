@@ -1,0 +1,15 @@
+Dodar Chess is licensed under GNU GPL version 3 or (at your option) any later version.
+SPDX-License-Identifier: GPL-3.0-or-later
+Full license text: https://www.gnu.org/licenses/gpl-3.0.txt
+
+Included build-time dependencies:
+- Stockfish 19 Lite single-threaded (stockfish@19.0.1): GPL-3.0
+  https://github.com/nmrugg/stockfish.js/tree/master
+- Stockfish 18 Lite single-threaded (stockfish@18.0.5): GPL-3.0
+  https://github.com/nmrugg/stockfish.js/tree/master
+- chess.js 1.4.0: BSD-2-Clause
+  https://github.com/jhlywa/chess.js
+
+For a redistribution containing the engines, make corresponding source and their license
+available alongside this project. The scripts/prepare-assets.mjs script documents which
+exact published packages are bundled into each APK build.

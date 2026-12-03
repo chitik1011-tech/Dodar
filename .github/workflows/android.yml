@@ -1,0 +1,45 @@
+name: Android APK
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Install pinned offline dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Prepare offline engines and chess rules
+        run: npm run prepare-assets
+      - name: Run unit tests
+        run: npm test
+      - name: Build APK
+        run: gradle --no-daemon :app:assembleDebug
+      - name: Verify APK contains offline engines
+        run: |
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          unzip -l "$APK" | grep -q 'assets/engine/sf19/stockfish-19-lite-single.wasm'
+          unzip -l "$APK" | grep -q 'assets/engine/sf18/stockfish-18-lite-single.wasm'
+          unzip -l "$APK" | grep -q 'assets/vendor/chess.mjs'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Dodar-Chess-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: warn
