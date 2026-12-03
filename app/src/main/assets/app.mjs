@@ -771,11 +771,89 @@ function loadPgn(){
   enterReview();
 }
 
-$('board').addEventListener('click', event => {
+// Drag-and-drop via Pointer Events: touch, mouse and stylus work identically.
+// The board element captures the pointer and survives re-renders of its squares.
+const boardElement=$('board');
+const cleanupDrag=()=>{
+  const state=pointerDrag;
+  pointerDrag=null;
+  boardElement.classList.remove('drag-active');
+  boardElement.querySelectorAll('.drag-origin').forEach(cell=>cell.classList.remove('drag-origin'));
+  if(state?.ghost)state.ghost.remove();
+};
+boardElement.addEventListener('pointerdown',event=>{
+  if(pointerDrag || event.isPrimary===false || (event.pointerType==='mouse' && event.button!==0))return;
+  const cell=event.target.closest('.square');
+  if(!cell)return;
+  const game=retryChess||chess;
+  const piece=game.get(cell.dataset.square);
+  if(!piece || piece.color!==(retryChess?game.turn():myColor) ||
+    (!retryChess && !checkTurn()))return;
+  pointerDrag={id:event.pointerId,from:cell.dataset.square,
+    x:event.clientX,y:event.clientY,piece,ghost:null};
+  try {boardElement.setPointerCapture(event.pointerId);} catch {}
+});
+boardElement.addEventListener('pointermove',event=>{
+  const state=pointerDrag;
+  if(!state || state.id!==event.pointerId)return;
+  if(!state.ghost && Math.hypot(event.clientX-state.x,event.clientY-state.y)>9){
+    const ghost=document.createElement('img');
+    ghost.src=pieceUrl(state.piece.color,state.piece.type);
+    ghost.alt='';
+    ghost.draggable=false;
+    ghost.className='drag-ghost';
+    const size=boardElement.getBoundingClientRect().width/8;
+    ghost.style.width=size+'px';
+    ghost.style.height=size+'px';
+    document.body.appendChild(ghost);
+    state.ghost=ghost;
+    boardElement.classList.add('drag-active');
+    selectSquare(state.from);
+    boardElement.querySelector('[data-square="'+state.from+'"]')?.classList.add('drag-origin');
+  }
+  if(state.ghost){
+    event.preventDefault();
+    state.ghost.style.left=event.clientX+'px';
+    state.ghost.style.top=event.clientY+'px';
+  }
+});
+boardElement.addEventListener('pointerup',event=>{
+  const state=pointerDrag;
+  if(!state || state.id!==event.pointerId)return;
+  if(!state.ghost){cleanupDrag();return;} // a tap is handled by click
+  suppressBoardClickUntil=performance.now()+400;
+  const target=document.elementFromPoint(event.clientX,event.clientY)?.closest('.square');
+  const to=target?.dataset.square;
+  const game=retryChess||chess;
+  const legal=to && game.moves({square:state.from,verbose:true}).filter(move=>move.to===to);
+  cleanupDrag();
+  if(legal?.length){
+    if(legal.some(move=>move.promotion))showPromotion(state.from,to);
+    else attemptMove(state.from,to);
+  }else{
+    selected=null;
+    refresh();
+  }
+});
+boardElement.addEventListener('pointercancel',()=>{
+  if(pointerDrag){cleanupDrag();selected=null;refresh();}
+});
+boardElement.addEventListener('click',event=>{
+  if(performance.now()<suppressBoardClickUntil)return;
   const cell=event.target.closest('.square');
   if(cell)selectSquare(cell.dataset.square);
 });
-$('newGameBtn').addEventListener('click',()=>{readForm();newGame();});
+$('newGameBtn').addEventListener('click',()=>botMenu.open());
+$('openBotsBtn').addEventListener('click',()=>botMenu.open());
+$('navBotsBtn').addEventListener('click',()=>botMenu.open());
+$('navGameBtn').addEventListener('click',()=>{
+  if(analysisOn)leaveReview();
+  window.scrollTo({top:0,behavior:'smooth'});
+});
+$('navReviewBtn').addEventListener('click',()=>{
+  if(!analysisOn)enterReview();
+  if(analysisOn)$('reviewPanel').scrollIntoView({behavior:'smooth',block:'start'});
+});
 $('engineVersion').addEventListener('change',readForm);
 $('playColor').addEventListener('change',readForm);
 $('hintMode').addEventListener('change',readForm);
@@ -837,6 +915,7 @@ $('importToggleBtn').addEventListener('click',()=>{$('importBox').hidden=!$('imp
 $('importBtn').addEventListener('click',loadPgn);
 $('cancelPromotionBtn').addEventListener('click',hidePromotion);
 window.dodarBack=()=>{
+  if(botMenu.isOpen()){botMenu.close();return;}
   if(!$('promotionDialog').hidden){hidePromotion();return;}
   if(retryChess){retryChess=null;selected=null;refresh();return;}
   if(analysisOn){leaveReview();return;}
@@ -846,5 +925,22 @@ window.dodarBack=()=>{
 
 loadSaved();
 syncForm();
+const botMenu=initializeBotMenu({
+  settings,
+  onStart(choice){
+    Object.assign(settings,{
+      botId:choice.botId,
+      color:choice.color,
+      hintMode:choice.mode,
+      pieces:choice.pieces,
+      board:choice.board,
+      level:levelForElo(botById(choice.botId).elo)
+    });
+    syncForm();
+    newGame();
+    window.scrollTo(0,0);
+  }
+});
 refresh();
-if(!chess.isGameOver() && chess.turn()!==myColor)void makeEngineMove(generation);
+if(!chess.history().length)botMenu.open();
+else if(!chess.isGameOver() && chess.turn()!==myColor)void makeEngineMove(generation);
