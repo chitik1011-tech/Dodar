@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+  <meta name="theme-color" content="#111611">
+  <title>Dodar Chess</title>
+  <link rel="stylesheet" href="./ui.css">
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <div class="brand"><div class="brand-logo">♞</div><div><b>DODAR</b><small>CHESS · OFFLINE</small></div></div>
+      <div class="engine-badge"><span id="engineDot" class="dot"></span><span id="engineBadge">Локальный движок</span></div>
+    </header>
+    <main class="layout">
+      <section class="play-column">
+        <div class="player-card">
+          <div class="avatar bot">♞</div>
+          <div class="player-description"><b id="opponentName">Stockfish 19 Lite</b><small id="opponentSub">Уровень 5</small></div>
+          <div class="turn-badge" id="opponentTurn"> </div>
+        </div>
+        <div class="board-shell">
+          <div id="board" class="board" role="grid" aria-label="Шахматная доска"></div>
+          <svg id="arrowSvg" class="arrows" viewBox="0 0 800 800" aria-hidden="true">
+            <defs><marker id="arrowHead" markerWidth="7" markerHeight="7" refX="5.6" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L6,3 L0,6 Z" fill="#e1ae2f"/></marker></defs>
+            <line id="hintArrow" x1="0" y1="0" x2="0" y2="0" stroke="#e1ae2f" stroke-width="16" stroke-linecap="round" opacity=".92" marker-end="url(#arrowHead)" hidden/>
+          </svg>
+          <div class="board-watermark">DODAR</div>
+        </div>
+        <div class="player-card user-card">
+          <div class="avatar human">♔</div>
+          <div class="player-description"><b>Ты</b><small id="playerSub">Белые фигуры</small></div>
+          <div class="turn-badge" id="playerTurn">Твой ход</div>
+        </div>
+        <div class="action-card">
+          <div id="gameStatus" class="game-status">Новая партия</div>
+          <div class="button-row">
+            <button type="button" class="primary" id="hintBtn">✦ Подсказка</button>
+            <button type="button" id="undoBtn" title="Отменить ход">↶ Назад</button>
+            <button type="button" id="flipBtn" title="Перевернуть доску">⇅</button>
+            <button type="button" id="reviewBtn" class="secondary">▤ Анализ</button>
+          </div>
+          <div id="hintDescription" class="muted small">Подсказки работают локально.</div>
+        </div>
+      </section>
+      <aside class="right-column">
+        <details id="settingsDetails" class="panel" open>
+          <summary class="panel-heading"><span><span class="overline">СОПЕРНИК</span><strong>Новая партия</strong></span><span class="chevron">⌄</span></summary>
+          <div class="settings-content">
+            <div class="field-grid">
+              <label>Движок
+                <select id="engineVersion"><option value="19">Stockfish 19 Lite</option><option value="18">Stockfish 18 Lite</option></select>
+              </label>
+              <label>Играть за
+                <select id="playColor"><option value="w">Белых</option><option value="b">Чёрных</option><option value="random">Случайно</option></select>
+              </label>
+            </div>
+            <label class="range-label"><span>Сложность</span><strong id="levelLabel">5 / 10</strong></label>
+            <input id="levelInput" type="range" min="1" max="10" value="5">
+            <div class="range-ends"><span>Новичок</span><span>Эксперт</span></div>
+            <div class="field-grid">
+              <label>Подсказки
+                <select id="hintMode"><option value="off">Без подсказок</option><option value="once">Одна за партию</option><option value="all" selected>Без ограничений</option></select>
+              </label>
+              <label>Время расчёта
+                <select id="thinkTime"><option value="150">Быстро · 0,15 с</option><option value="350" selected>Средне · 0,35 с</option><option value="1000">Сильно · 1 с</option><option value="2000">Максимум · 2 с</option></select>
+              </label>
+            </div>
+            <button id="newGameBtn" type="button" class="primary full">Начать новую партию</button>
+          </div>
+        </details>
+        <section class="panel moves-panel">
+          <div class="panel-heading plain">
+            <span><span class="overline">ПАРТИЯ</span><strong>История ходов</strong></span>
+            <span id="moveCount" class="chip">0 ходов</span>
+          </div>
+          <div id="moves" class="moves-list"><div class="empty">Сделай первый ход</div></div>
+          <div class="panel-footer">
+            <button id="shareBtn" type="button">↗ PGN</button>
+            <button id="importToggleBtn" type="button">↓ Загрузить PGN</button>
+          </div>
+          <div id="importBox" class="import-box" hidden>
+            <textarea id="pgnInput" rows="4" placeholder="Вставь PGN партии для бесплатного анализа"></textarea>
+            <button id="importBtn" type="button" class="primary">Открыть партию</button>
+          </div>
+        </section>
+        <section id="reviewPanel" class="panel analysis-panel" hidden>
+          <div class="panel-heading plain">
+            <span><span class="overline">БЕСПЛАТНО · НА УСТРОЙСТВЕ</span><strong>Полный анализ</strong></span>
+            <span class="diamond">✦</span>
+          </div>
+          <div class="accuracy-grid">
+            <div class="accuracy"><small>БЕЛЫЕ</small><strong id="whiteAccuracy">—</strong><span>Точность</span></div>
+            <div class="accuracy"><small>ЧЁРНЫЕ</small><strong id="blackAccuracy">—</strong><span>Точность</span></div>
+          </div>
+          <div id="reviewProgress" class="muted small">Нажми «Анализировать», чтобы разобрать каждый ход.</div>
+          <div class="meter"><div id="progressBar"></div></div>
+          <div class="chart-heading"><b>График преимущества</b><span id="positionScore">0.00</span></div>
+          <svg class="chart" viewBox="0 0 400 100" preserveAspectRatio="none" aria-label="График оценок">
+            <path d="M0 50 L400 50" fill="none" stroke="#535c50" stroke-dasharray="4 4"/>
+            <path id="evalChart" d="" fill="none" stroke="#a8d776" stroke-width="3" stroke-linecap="round"/>
+          </svg>
+          <div id="reviewMove" class="review-move">Начальная позиция</div>
+          <div class="review-nav">
+            <button id="firstBtn" type="button">|‹</button><button id="prevBtn" type="button">‹</button>
+            <span id="moveCursor">0 / 0</span>
+            <button id="nextBtn" type="button">›</button><button id="lastBtn" type="button">›|</button>
+          </div>
+          <button id="analyzeBtn" type="button" class="primary full">✦ Анализировать всю партию</button>
+          <button id="exitReviewBtn" type="button" class="full">Вернуться к игре</button>
+          <div class="muted tiny">* Значки и точность приблизительные: оценка зависит от глубины Stockfish и не совпадает с Chess.com.</div>
+        </section>
+      </aside>
+    </main>
+    <div id="promotionDialog" class="modal-backdrop" hidden>
+      <div class="modal">
+        <h2>Превращение пешки</h2>
+        <div id="promotionChoices" class="promotion-choices"></div>
+        <button id="cancelPromotionBtn" type="button">Отмена</button>
+      </div>
+    </div>
+    <div id="toast" class="toast" hidden></div>
+    <footer class="footer">Dodar Chess · Stockfish 19 / 18 Lite · Локально, без подписки и рекламы</footer>
+  </div>
+  <script type="module" src="./app.mjs"></script>
+</body>
+</html>
