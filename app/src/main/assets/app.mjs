@@ -328,7 +328,9 @@ function refresh() {
   $('undoBtn').disabled=analysisOn || !chess.history().length;
   $('reviewBtn').disabled=!chess.history().length;
   $('reviewPanel').hidden=!analysisOn;
-  $('reviewBtn').textContent=analysisOn?'▤ Разбор открыт':'▤ Анализ';
+  $('navGameBtn').classList.toggle('active',!analysisOn);
+  $('navReviewBtn').classList.toggle('active',analysisOn);
+  $('reviewBtn').textContent=analysisOn?'Разбор открыт':'Разбор';
   if (analysisOn) {
     $('hintDescription').textContent='Бесплатный разбор партии: оценка, точность и лучший ход.';
     renderReview();
