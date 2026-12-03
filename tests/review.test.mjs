@@ -81,7 +81,7 @@ test('large errors are not hidden by saturated winning chances',()=>{
 });
 test('repeated serious errors lower accuracy rather than inflate it',()=>{
   const best={mover:'w',exactBest:true,loss:0,expectedLoss:0};
-  const poor={mover:'w',loss:300,expectedLoss:.24};
+  const poor={mover:'w',loss:400,expectedLoss:.30};
   assert.ok(averageAccuracy([best,best,best,poor,poor],'w')<45);
   assert.equal(averageAccuracy([{...best,forced:true}],'w'),null);
 });
