@@ -37,6 +37,7 @@ test('offline play, Stockfish response, hint and full review', { timeout: 125000
     assert.equal(await page.locator('#board .square').count(),64);
     assert.equal(await page.locator('#setupScreen').isVisible(),true);
     assert.equal(await page.locator('#botGrid button[data-bot]').count(),12);
+    await page.screenshot({path:'/tmp/dodar-setup.png'});
     await page.locator('#botGrid [data-bot="lena"]').click();
     await page.locator('#pieceChoices [data-pieces="modern"]').click();
     await page.locator('#launchGameBtn').click();
@@ -55,6 +56,7 @@ test('offline play, Stockfish response, hint and full review', { timeout: 125000
       document.querySelectorAll('#moves .move-cell').length>=2 &&
       document.querySelector('#moves .move-cell:nth-child(3)')?.textContent?.trim().length>0,
       null,{timeout:50000});
+    await page.screenshot({path:'/tmp/dodar-game.png'});
     await page.locator('#hintBtn').click();
     await page.waitForFunction(()=>!document.querySelector('#hintArrow').hidden,null,{timeout:45000});
     await page.locator('#reviewBtn').click();
