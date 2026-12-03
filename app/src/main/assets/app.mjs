@@ -3,6 +3,7 @@ import { LocalEngine } from './engine.mjs';
 import { BOTS, BOT_GROUPS, botById, levelForElo, selectBotMove } from './bots.mjs';
 import { CLASSIC_PIECES } from './pieces-classic.mjs';
 import { MODERN_PIECES } from './pieces-modern.mjs';
+import { initializeBotMenu, portraitFor } from './setup.mjs';
 import { whiteScore, classifyMove, averageAccuracy, countMoves, keyMoments, explanationFor, REVIEW_CATEGORIES, toPoints } from './review.mjs';
 
 const $ = id => document.getElementById(id);
@@ -432,23 +433,38 @@ function selectSquare(sq) {
 async function makeEngineMove(gen) {
   if(analysisOn || chess.isGameOver() || chess.turn()===myColor) return;
   const fen=chess.fen();
+  const bot=botById(settings.botId);
   busy=true;
   refresh();
   try {
-    const result=await engine.search(fen, {
-      version:settings.version,level:settings.level,ms:settings.thinkTime
-    });
-    if(gen!==generation || analysisOn || result.cancelled || chess.fen()!==fen)return;
-    if(!result.move) throw new Error('Движок не нашёл ход');
+    let candidate=null;
+    if(bot.elo>300){
+      // Advanced levels blend the local Stockfish suggestion with occasional
+      // lower-quality legal moves. Ratings are intentionally approximate.
+      try {
+        const result=await engine.search(fen,{
+          version:settings.version,level:levelForElo(bot.elo),ms:settings.thinkTime
+        });
+        if(result.cancelled)return;
+        candidate=result.move;
+      } catch(error) {
+        console.warn('Using casual bot fallback:',error);
+      }
+    } else {
+      await new Promise(resolve=>setTimeout(resolve,300+Math.floor(Math.random()*350)));
+    }
+    if(gen!==generation || analysisOn || chess.fen()!==fen)return;
+    const picked=selectBotMove(chess,bot.elo,candidate);
+    if(!picked)throw new Error('Бот не нашёл легальный ход');
     const move=chess.move({
-      from:result.move.slice(0,2),to:result.move.slice(2,4),
-      promotion:result.move[4]||'q'
+      from:picked.from,to:picked.to,promotion:picked.promotion||'q'
     });
     lastMove=move;
     hint=null;
     persist();
+    if(chess.isGameOver())toast(statusText());
   } catch(error) {
-    if(gen===generation)toast('Ошибка Stockfish: '+error.message);
+    if(gen===generation)toast('Ошибка хода бота: '+error.message);
   } finally {
     if(gen===generation){
       busy=false;
@@ -485,6 +501,7 @@ function newGame(){
   analysisToken++;
   generation++;
   engine.cancel();
+  settings.level=levelForElo(botById(settings.botId).elo);
   chess=new Chess();
   initialFen=chess.fen();
   myColor=settings.color==='random'?(Math.random()<.5?'w':'b'):settings.color;
@@ -493,6 +510,8 @@ function newGame(){
   busy=false;analysisOn=false;analyzing=false;report=null;viewIndex=0;retryChess=null;showBestArrow=false;
   $('settingsDetails').open=false;
   $('progressBar').style.width='0%';
+  $('reviewPanel').hidden=true;
+  syncForm();
   persist();
   refresh();
   if(myColor==='b')void makeEngineMove(generation);
