@@ -200,9 +200,11 @@ function renderBoard() {
       cell.setAttribute('role','gridcell');
       cell.setAttribute('aria-label',sq+(piece ? ' '+piece.color+piece.type:''));
       if(piece){
-        const glyph=document.createElement('span');
+        const glyph=document.createElement('img');
         glyph.className='piece '+(piece.color==='w'?'white':'black');
-        glyph.textContent=PIECES[piece.color][piece.type];
+        glyph.src=pieceUrl(piece.color,piece.type);
+        glyph.alt='';
+        glyph.draggable=false;
         cell.appendChild(glyph);
       }
       if (analysisOn && !retryChess && viewIndex > 0 &&
@@ -229,8 +231,27 @@ function renderBoard() {
       fragment.appendChild(cell);
     }
   }
+  const currentFen=game.fen();
+  const previousFen=board.dataset.fen;
   board.replaceChildren(fragment);
+  board.dataset.fen=currentFen;
   setArrow(visibleHint);
+  // Only animate actual position changes, never repeated UI refreshes.
+  if(previousFen && previousFen!==currentFen && !window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+    const animatedMove=analysisOn ? (viewIndex>0?report?.history?.[viewIndex-1]:null) : lastMove;
+    if(animatedMove){
+      const target=board.querySelector('[data-square="'+animatedMove.to+'"] .piece');
+      const movingPiece=game.get(animatedMove.to);
+      if(target && movingPiece?.type===animatedMove.piece){
+        const fromPoint=pointFor(animatedMove.from),toPoint=pointFor(animatedMove.to);
+        const scale=board.clientWidth/800;
+        target.animate([
+          {transform:'translate('+((fromPoint.x-toPoint.x)*scale)+'px,'+((fromPoint.y-toPoint.y)*scale)+'px) scale(1.05)'},
+          {transform:'translate(0,0) scale(1)'}
+        ],{duration:175,easing:'cubic-bezier(.18,.75,.32,1)'});
+      }
+    }
+  }
 }
 
 function renderHistory() {
@@ -279,17 +300,24 @@ function statusText() {
   if (chess.isThreefoldRepetition()) return 'Ничья · Повторение позиции';
   if (chess.isInsufficientMaterial()) return 'Ничья · Недостаточно материала';
   if (chess.isDraw()) return 'Ничья';
-  if (busy) return 'Stockfish рассчитывает ход…';
-  if (chess.isCheck()) return 'Шах! ' + (checkTurn() ? 'Защищай короля' : 'Ход Stockfish');
-  return checkTurn() ? 'Твой ход' : 'Ход Stockfish';
+  if (busy) return botById(settings.botId).name+' думает…';
+  if (chess.isCheck()) return 'Шах! ' + (checkTurn() ? 'Защищай короля' : 'Ход бота');
+  return checkTurn() ? 'Твой ход' : 'Ход бота';
 }
 
 function refresh() {
   renderBoard();
   renderHistory();
   $('gameStatus').textContent=statusText();
-  $('opponentName').textContent='Stockfish '+settings.version+' Lite';
-  $('opponentSub').textContent='Уровень '+settings.level+' / 10';
+  const rival=botById(settings.botId);
+  $('opponentName').textContent=rival.name;
+  $('opponentSub').textContent=rival.elo+' · '+rival.group;
+  if($('opponentAvatar').dataset.bot!==rival.id){
+    $('opponentAvatar').replaceChildren(portraitFor(rival));
+    $('opponentAvatar').dataset.bot=rival.id;
+  }
+  document.body.classList.remove('board-theme-green','board-theme-blue','board-theme-brown');
+  document.body.classList.add('board-theme-'+(settings.board||'green'));
   $('playerSub').textContent=myColor==='w'?'Белые фигуры':'Чёрные фигуры';
   $('playerTurn').textContent=checkTurn()?'Твой ход':'';
   $('opponentTurn').textContent=!analysisOn && !chess.isGameOver() && chess.turn()!==myColor?'Думает…':'';
@@ -365,7 +393,11 @@ function showPromotion(from,to) {
   for(const name of ['q','r','b','n']){
     const b=document.createElement('button');
     b.type='button';
-    b.textContent=PIECES[retryChess?.turn() || myColor][name];
+    const icon=document.createElement('img');
+    icon.src=pieceUrl(retryChess?.turn() || myColor,name);
+    icon.alt=name.toUpperCase();
+    icon.draggable=false;
+    b.appendChild(icon);
     b.title=name.toUpperCase();
     b.addEventListener('click',()=>attemptMove(from,to,name));
     choices.appendChild(b);
