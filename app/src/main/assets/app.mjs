@@ -526,6 +526,20 @@ function sacrificeAfter(fen,move) {
   }catch{return false;}
 }
 
+function bestSanAt(positionIndex) {
+  const best = report?.best?.[positionIndex];
+  if (!best) return null;
+  try {
+    const game = new Chess(report.positions[positionIndex]);
+    return game.move({from:best.slice(0,2),to:best.slice(2,4),
+      promotion:best[4] || 'q'})?.san || null;
+  } catch { return null; }
+}
+
+function reviewChartY(score) {
+  return 50 - Math.max(-700, Math.min(700, Number(score) || 0)) / 700 * 43;
+}
+
 function renderReview() {
   if(!report)return;
   const total=report.history.length;
@@ -535,25 +549,85 @@ function renderReview() {
   $('progressBar').style.width=Math.round(scored / report.scores.length * 100)+'%';
   $('whiteAccuracy').textContent=report.rows.length ? String(averageAccuracy(report.rows,'w') ?? '—')+'%' : '—';
   $('blackAccuracy').textContent=report.rows.length ? String(averageAccuracy(report.rows,'b') ?? '—')+'%' : '—';
-  $('evalChart').setAttribute('d',toPoints(report.scores.map(s=>s ?? 0)));
-  const score=report.scores[viewIndex];
-  $('positionScore').textContent=Number.isFinite(score) ? (score>=0?'+':'')+(score/100).toFixed(2) : '—';
-  if(viewIndex===0){
+
+  const stats=$('reviewStats'), fragment=document.createDocumentFragment();
+  if(report.complete) {
+    const white=countMoves(report.rows,'w'), black=countMoves(report.rows,'b');
+    for (const category of REVIEW_CATEGORIES) {
+      const row=document.createElement('div');
+      row.className='review-stat-row';
+      const w=document.createElement('span'), b=document.createElement('span');
+      w.textContent=String(white[category.css]);
+      b.textContent=String(black[category.css]);
+      const name=document.createElement('span');
+      name.className='review-stat-name';
+      const mark=document.createElement('span');
+      mark.className='mark '+category.css;
+      mark.textContent=category.mark;
+      const title=document.createElement('span');
+      title.textContent=category.text;
+      name.append(mark,title);
+      row.append(w,name,b);fragment.appendChild(row);
+    }
+    const moments=keyMoments(report.rows);
+    $('reviewHeadline').textContent=moments.length
+      ? 'Найдено '+moments.length+' ключевых моментов'
+      : 'Партия без резких изменений оценки';
+  } else {
+    $('reviewHeadline').textContent='Stockfish оценивает позиции на телефоне';
+  }
+  stats.replaceChildren(fragment);
+
+  const actualScores=report.scores.map((score,i) =>
+    score ?? (i>0 && Number.isFinite(report.scores[i-1]) ? report.scores[i-1] : 0));
+  $('evalChart').setAttribute('d',toPoints(actualScores));
+  const marks=document.createDocumentFragment();
+  if(report.complete) for (const ply of keyMoments(report.rows)) {
+    const row=report.rows[ply-1];
+    const circle=document.createElementNS('http://www.w3.org/2000/svg','circle');
+    const danger=['mistake','blunder','miss'].includes(row.label.css);
+    circle.setAttribute('cx',String(400*ply/Math.max(1,total)));
+    circle.setAttribute('cy',String(reviewChartY(actualScores[ply])));
+    circle.setAttribute('r',danger ? '4.4' : '3.2');
+    circle.setAttribute('fill',danger ? '#d4764c' : '#76b4a2');
+    marks.appendChild(circle);
+  }
+  $('chartMarkers').replaceChildren(marks);
+  const positionScore=report.scores[viewIndex];
+  $('positionScore').textContent=Number.isFinite(positionScore)
+    ? (positionScore>=0?'+':'')+(positionScore/100).toFixed(2) : '—';
+  const cursor=$('chartCursor');
+  cursor.setAttribute('cx',String(400*viewIndex/Math.max(1,total)));
+  cursor.setAttribute('cy',String(reviewChartY(actualScores[viewIndex])));
+  $('evalChartSvg').setAttribute('aria-valuenow',String(viewIndex));
+  $('evalChartSvg').setAttribute('aria-valuemax',String(total));
+
+  if(retryChess) {
+    $('reviewMove').textContent='Найди лучший ход';
+    $('reviewAdvice').textContent='Играй прямо на доске. Ход не изменит настоящую партию.';
+  } else if(viewIndex===0){
     $('reviewMove').textContent='Начальная позиция';
-  }else{
-    const move=report.history[viewIndex-1];
-    const row=report.rows[viewIndex-1];
+    $('reviewAdvice').textContent=report.complete
+      ? 'Используй стрелки или график, чтобы разбирать ходы.'
+      : 'Дождись расчёта, чтобы увидеть комментарии.';
+  } else {
+    const move=report.history[viewIndex-1],row=report.rows[viewIndex-1];
     const number=Math.floor((viewIndex+1)/2)+(move.color==='w'?'.':'…');
-    $('reviewMove').textContent=number+' '+move.san+' · '+(row?.label?.text||'Без оценки')+
-      (row?.loss!==null&&row?.loss!==undefined?' · потеря '+Math.round(row.loss)+' cp':'')+
-      (report.best[viewIndex-1]?' · лучший ход: '+report.best[viewIndex-1]:'');
+    $('reviewMove').textContent=number+' '+move.san+' · '+(row?.label?.text||'Расчёт…')+
+      (row?.label?.mark ? ' '+row.label.mark : '');
+    $('reviewAdvice').textContent=explanationFor(row,move,bestSanAt(viewIndex-1));
   }
   $('firstBtn').disabled=viewIndex===0;
   $('prevBtn').disabled=viewIndex===0;
   $('nextBtn').disabled=viewIndex===total;
   $('lastBtn').disabled=viewIndex===total;
+  $('reviewBestBtn').disabled=!report.best[Math.max(0,viewIndex-1)] || !!retryChess;
+  $('reviewRetryBtn').disabled=!report.complete || !total;
+  $('reviewRetryBtn').textContent=retryChess?'Отменить попытку':'Попробовать ход';
+  const moments=keyMoments(report.rows);
+  $('reviewNextKeyBtn').disabled=!moments.length;
   $('analyzeBtn').disabled=analyzing;
-  $('analyzeBtn').textContent=analyzing?'Stockfish анализирует…':report.complete?'↻ Пересчитать партию':'✦ Анализировать всю партию';
+  $('analyzeBtn').textContent=analyzing?'Stockfish анализирует…':report.complete?'↻ Пересчитать партию':'Анализировать всю партию';
 }
 
 async function analyzeGame() {
