@@ -45,6 +45,10 @@ let setupPieces = 'classic';
 let setupBoard = 'green';
 let pointerDrag = null;
 let suppressBoardClickUntil = 0;
+let hintPending = null;
+let failedAutoHint = null;
+let dropPoint = null;
+let previousReviewIndex = null;
 
 engine.onStatus = message => {
   $('engineBadge').textContent = message;
@@ -84,11 +88,13 @@ function syncForm() {
 }
 
 function readForm() {
+  const priorMode=settings.hintMode;
   settings.version = $('engineVersion').value;
   settings.color = $('playColor').value;
   settings.level = Number($('levelInput').value);
   settings.hintMode = $('hintMode').value;
   settings.thinkTime = Number($('thinkTime').value);
+  if(priorMode!==settings.hintMode){hint=null;failedAutoHint=null;if(hintPending){hintPending=null;engine.cancel();}}
   $('levelLabel').textContent = settings.level + ' / 10';
   persist();
   refresh();
@@ -139,120 +145,121 @@ function displayChess() {
   return new Chess(report.positions[viewIndex] || initialFen);
 }
 
-function setArrow(uci) {
-  const line = $('hintArrow');
-  if (!uci || !/^[a-h][1-8][a-h][1-8]/.test(uci)) {
-    line.hidden = true;
-    return;
+// Chess-style thick shaft and triangular tip, without square outlines.
+function drawArrow(id,uci){
+  const arrow=$(id),path=$(id+'Path');
+  if(!uci || !/^[a-h][1-8][a-h][1-8]/.test(uci)){
+    arrow.setAttribute('hidden','');arrow.hidden=true;return;
   }
-  const from = pointFor(uci.slice(0,2));
-  const to = pointFor(uci.slice(2,4));
-  const dx = to.x - from.x, dy = to.y - from.y;
-  const len = Math.hypot(dx,dy) || 1;
-  const inset = Math.min(20, len / 5);
-  line.setAttribute('x1', String(from.x + dx / len * 10));
-  line.setAttribute('y1', String(from.y + dy / len * 10));
-  line.setAttribute('x2', String(to.x - dx / len * inset));
-  line.setAttribute('y2', String(to.y - dy / len * inset));
-  line.hidden = false;
+  const start=pointFor(uci.slice(0,2)),end=pointFor(uci.slice(2,4));
+  const dx=end.x-start.x,dy=end.y-start.y,length=Math.hypot(dx,dy);
+  if(!length){arrow.setAttribute('hidden','');arrow.hidden=true;return;}
+  const ux=dx/length,uy=dy/length,nx=-uy,ny=ux;
+  const tip={x:end.x-ux*12,y:end.y-uy*12};
+  const base={x:tip.x-ux*33,y:tip.y-uy*33};
+  const tail={x:start.x+ux*15,y:start.y+uy*15};
+  const pt=(p,n)=>[p.x+nx*n,p.y+ny*n].join(' ');
+  path.setAttribute('d','M '+pt(tail,10)+' L '+pt(base,10)+' L '+pt(base,25)+
+    ' L '+pt(tip,0)+' L '+pt(base,-25)+' L '+pt(base,-10)+' L '+pt(tail,-10)+' Z');
+  arrow.removeAttribute('hidden');arrow.hidden=false;
 }
+const moveUci=move=>move ? move.from+move.to+(move.promotion||'') : null;
 
-function renderBoard() {
-  const game = displayChess();
-  const active = retryChess ? selected : (analysisOn ? null : selected);
-  const legal = active && (retryChess || checkTurn())
-    ? game.moves({square:active,verbose:true}).map(move => move.to)
-    : [];
-  const visibleHint = analysisOn
-    ? (!retryChess && showBestArrow ? (report?.best?.[viewIndex] || null) : null)
-    : (hint?.fen === chess.fen() ? hint.move : null);
-  const from = visibleHint?.slice(0,2);
-  const to = visibleHint?.slice(2,4);
-  const checkedSquare = game.isCheck()
-    ? (() => {
-        for (const file of FILES) for (let rank=1;rank<=8;rank++) {
-          const s=file+rank, p=game.get(s);
-          if(p?.type==='k' && p.color===game.turn()) return s;
-        }
-        return null;
-      })()
-    : null;
-  const board = $('board');
-  const fragment = document.createDocumentFragment();
-  for(let row=0;row<8;row++){
-    for(let col=0;col<8;col++){
-      const sq = squareFor(row,col);
-      const piece = game.get(sq);
-      const cell = document.createElement('button');
-      cell.type='button';
-      cell.className = 'square ' + ((row+col)%2===0 ? 'light' : 'dark');
-      const selectedMove = analysisOn && !retryChess && viewIndex > 0
-        ? report?.history?.[viewIndex-1] : lastMove;
-      if(selectedMove && (selectedMove.from===sq || selectedMove.to===sq)) cell.classList.add('last');
-      if(active===sq) cell.classList.add('selected');
-      if(legal.includes(sq)) {
-        cell.classList.add('possible');
-        if(piece) cell.classList.add('occupied');
-      }
-      if(checkedSquare===sq) cell.classList.add('checked');
-      if(from===sq) cell.classList.add('hint-from');
-      if(to===sq) cell.classList.add('hint-to');
-      cell.dataset.square = sq;
+function renderBoard(){
+  const game=displayChess(),board=$('board'),fen=game.fen();
+  const oldFen=board.dataset.fen,oldFlip=board.dataset.flipped;
+  const sameOrientation=oldFlip===String(flipped);
+  const oldPly=previousReviewIndex;
+  const nowPly=analysisOn&&!retryChess?viewIndex:null;
+  const currentMove=analysisOn&&!retryChess
+    ? (viewIndex>0?report?.history[viewIndex-1]:null) : (!analysisOn?lastMove:null);
+  const active=retryChess?selected:(analysisOn?null:selected);
+  const legal=active&&(retryChess||checkTurn())?game.moves({square:active,verbose:true}).map(m=>m.to):[];
+  let bestArrow=null,playedArrow=null;
+  if(analysisOn&&!retryChess&&report){
+    if(showBestArrow)bestArrow=report.best[viewIndex];
+    else if(viewIndex>0){
+      const played=report.history[viewIndex-1],best=report.best[viewIndex-1];
+      playedArrow=moveUci(played);
+      if(best===playedArrow){bestArrow=best;playedArrow=null;}
+      else if(best)bestArrow=best;
+    }else bestArrow=report.best[0];
+  }else if(!analysisOn&&hint?.fen===fen&&settings.hintMode!=='off')bestArrow=hint.move;
+  let king=null;
+  if(game.isCheck())for(const file of FILES)for(let rank=1;rank<=8;rank++){
+    const sq=file+rank,p=game.get(sq);
+    if(p?.type==='k'&&p.color===game.turn())king=sq;
+  }
+  // Persistent cells and image elements: selection, hint completion, and engine
+  // status updates no longer replace the whole board or interrupt animations.
+  if(board.children.length!==64||!sameOrientation){
+    const frag=document.createDocumentFragment();
+    for(let row=0;row<8;row++)for(let col=0;col<8;col++){
+      const sq=squareFor(row,col),cell=document.createElement('button');
+      cell.type='button';cell.dataset.square=sq;cell.dataset.base=(row+col)%2===0?'light':'dark';
       cell.setAttribute('role','gridcell');
-      cell.setAttribute('aria-label',sq+(piece ? ' '+piece.color+piece.type:''));
-      if(piece){
-        const glyph=document.createElement('img');
-        glyph.className='piece '+(piece.color==='w'?'white':'black');
-        glyph.src=pieceUrl(piece.color,piece.type);
-        glyph.alt='';
-        glyph.draggable=false;
-        cell.appendChild(glyph);
+      for(const [condition,kind,text] of [[col===0,'rank',sq[1]],[row===7,'file',sq[0]]]){
+        if(!condition)continue;
+        const coord=document.createElement('span');coord.className='coord '+kind;coord.textContent=text;cell.appendChild(coord);
       }
-      if (analysisOn && !retryChess && viewIndex > 0 &&
-          report?.history?.[viewIndex-1]?.to === sq && report?.rows?.[viewIndex-1]?.label) {
-        const rating = report.rows[viewIndex-1].label;
-        const badge = document.createElement('span');
-        badge.className = 'review-badge ' + rating.css;
-        badge.textContent = rating.mark;
-        badge.setAttribute('aria-label',rating.text);
-        cell.appendChild(badge);
+      frag.appendChild(cell);
+    }
+    board.replaceChildren(frag);
+  }
+  const animate=Boolean(oldFen&&oldFen!==fen&&sameOrientation&&
+    !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  let motion=null;
+  if(animate&&currentMove&&!analysisOn)motion={from:currentMove.from,to:currentMove.to};
+  else if(animate&&nowPly!==null&&oldPly!==null&&Math.abs(nowPly-oldPly)===1){
+    const m=report.history[Math.max(nowPly,oldPly)-1];
+    if(m)motion=nowPly>oldPly?{from:m.from,to:m.to}:{from:m.to,to:m.from};
+  }
+  for(const cell of board.children){
+    const sq=cell.dataset.square,piece=game.get(sq);
+    const classes=['square',cell.dataset.base];
+    // In review arrows replace yellow move/target cell highlights.
+    if(!analysisOn&&currentMove&&(currentMove.from===sq||currentMove.to===sq))classes.push('last');
+    if(active===sq)classes.push('selected');
+    if(legal.includes(sq)){classes.push('possible');if(piece)classes.push('occupied');}
+    if(king===sq)classes.push('checked');
+    if(pointerDrag?.ghost&&pointerDrag.from===sq)classes.push('drag-origin');
+    cell.className=classes.join(' ');
+    cell.setAttribute('aria-label',sq+(piece?' '+piece.color+piece.type:''));
+    const img=cell.querySelector('img.piece'),key=piece?settings.pieces+piece.color+piece.type:'';
+    if(piece&&(!img||img.dataset.piece!==key)){
+      img?.remove();
+      const glyph=document.createElement('img');glyph.className='piece '+(piece.color==='w'?'white':'black');
+      glyph.src=pieceUrl(piece.color,piece.type);glyph.dataset.piece=key;glyph.alt='';glyph.draggable=false;
+      cell.prepend(glyph);
+    }else if(!piece)img?.remove();
+    const rating=analysisOn&&!retryChess&&!showBestArrow&&viewIndex>0&&currentMove?.to===sq?report.rows[viewIndex-1]?.label:null;
+    const existing=cell.querySelector('.review-badge');
+    if(rating){
+      if(!existing||existing.dataset.rating!==rating.css){
+        existing?.remove();const badge=document.createElement('span');
+        badge.className='review-badge '+rating.css;badge.dataset.rating=rating.css;badge.textContent=rating.mark;
+        badge.setAttribute('aria-label',rating.text);cell.appendChild(badge);
       }
-      if(col===0){
-        const label=document.createElement('span');
-        label.className='coord rank';
-        label.textContent=sq[1];
-        cell.appendChild(label);
-      }
-      if(row===7){
-        const label=document.createElement('span');
-        label.className='coord file';
-        label.textContent=sq[0];
-        cell.appendChild(label);
-      }
-      fragment.appendChild(cell);
+    }else existing?.remove();
+  }
+  board.dataset.fen=fen;board.dataset.flipped=String(flipped);previousReviewIndex=nowPly;
+  drawArrow('playedArrow',playedArrow);drawArrow('hintArrow',bestArrow);
+  if(motion){
+    const cell=board.querySelector('[data-square="'+motion.to+'"]'),target=cell?.querySelector('.piece');
+    if(target&&typeof target.animate==='function'){
+      const from=pointFor(motion.from),to=pointFor(motion.to),scale=board.clientWidth/800;
+      const rect=cell.getBoundingClientRect();
+      let dx=(from.x-to.x)*scale,dy=(from.y-to.y)*scale;
+      const drop=dropPoint;
+      if(drop&&drop.to===motion.to){dx=drop.x-(rect.left+rect.width/2);dy=drop.y-(rect.top+rect.height/2);}
+      cell.style.zIndex='4';
+      target.getAnimations().forEach(anim=>anim.cancel());
+      const anim=target.animate([{transform:'translate3d('+dx+'px,'+dy+'px,0)'},{transform:'translate3d(0,0,0)'}],
+        {duration:drop?180:285,easing:'cubic-bezier(.22,.7,.25,1)'});
+      anim.onfinish=anim.oncancel=()=>{cell.style.zIndex='';};
     }
   }
-  const currentFen=game.fen();
-  const previousFen=board.dataset.fen;
-  board.replaceChildren(fragment);
-  board.dataset.fen=currentFen;
-  setArrow(visibleHint);
-  // Only animate actual position changes, never repeated UI refreshes.
-  if(previousFen && previousFen!==currentFen && !window.matchMedia('(prefers-reduced-motion: reduce)').matches){
-    const animatedMove=analysisOn ? (viewIndex>0?report?.history?.[viewIndex-1]:null) : lastMove;
-    if(animatedMove){
-      const target=board.querySelector('[data-square="'+animatedMove.to+'"] .piece');
-      const movingPiece=game.get(animatedMove.to);
-      if(target && movingPiece?.type===animatedMove.piece){
-        const fromPoint=pointFor(animatedMove.from),toPoint=pointFor(animatedMove.to);
-        const scale=board.clientWidth/800;
-        target.animate([
-          {transform:'translate('+((fromPoint.x-toPoint.x)*scale)+'px,'+((fromPoint.y-toPoint.y)*scale)+'px) scale(1.05)'},
-          {transform:'translate(0,0) scale(1)'}
-        ],{duration:175,easing:'cubic-bezier(.18,.75,.32,1)'});
-      }
-    }
-  }
+  dropPoint=null;
 }
 
 function renderHistory() {
@@ -323,11 +330,15 @@ function refresh() {
   $('playerTurn').textContent=checkTurn()?'Твой ход':'';
   $('opponentTurn').textContent=!analysisOn && !chess.isGameOver() && chess.turn()!==myColor?'Думает…':'';
   const hintsOff=settings.hintMode==='off';
-  $('hintBtn').disabled=analysisOn || !checkTurn() || hintsOff || (settings.hintMode==='once' && hintUsed);
-  $('hintBtn').textContent=settings.hintMode==='once'?'✦ Одна подсказка':'✦ Подсказка';
+  $('hintBtn').disabled=analysisOn || !checkTurn() || hintsOff || !!hintPending || (settings.hintMode==='once' && hintUsed);
+  $('hintBtn').textContent=settings.hintMode==='once'?'Одна подсказка':'Подсказка';
+  $('autoHintBtn').setAttribute('aria-pressed',String(settings.hintMode==='auto'));
+  $('autoHintBtn').disabled=analysisOn;
   $('undoBtn').disabled=analysisOn || !chess.history().length;
   $('reviewBtn').disabled=!chess.history().length;
   $('reviewPanel').hidden=!analysisOn;
+  $('boardReviewControls').hidden=!analysisOn;
+  document.body.classList.toggle('review-mode',analysisOn);
   $('navGameBtn').classList.toggle('active',!analysisOn);
   $('navReviewBtn').classList.toggle('active',analysisOn);
   $('reviewBtn').textContent=analysisOn?'Разбор открыт':'Разбор';
@@ -336,12 +347,19 @@ function refresh() {
     renderReview();
   } else if (hint && hint.fen===chess.fen()){
     $('hintDescription').textContent='Совет движка: '+hint.move.slice(0,2)+' → '+hint.move.slice(2,4)+'.';
+  } else if(hintPending) {
+    $('hintDescription').textContent='Считаю лучший ход…';
+  } else if(settings.hintMode==='auto'){
+    $('hintDescription').textContent=checkTurn()?'Авто: ищу лучший ход':'Авто: стрелка появится после хода бота';
   } else if (hintsOff) {
     $('hintDescription').textContent='Подсказки отключены.';
   } else if(settings.hintMode==='once'){
     $('hintDescription').textContent=hintUsed?'Единственная подсказка использована.':'Доступна одна подсказка за партию.';
   } else {
     $('hintDescription').textContent='Можно запросить сколько угодно подсказок.';
+  }
+  if(settings.hintMode==='auto'&&checkTurn()&&!hintPending&&hint?.fen!==chess.fen()&&failedAutoHint!==chess.fen()){
+    queueMicrotask(()=>{if($('setupScreen').hidden)void requestHint(true);});
   }
 }
 
@@ -379,7 +397,8 @@ function attemptMove(from,to,piece='q') {
   }
   if(!move){toast('Недопустимый ход');return;}
   selected=null;
-  hint=null;
+  hint=null;failedAutoHint=null;
+  if(hintPending){hintPending=null;engine.cancel();}
   lastMove=move;
   generation++;
   hidePromotion();
@@ -475,28 +494,26 @@ async function makeEngineMove(gen) {
   }
 }
 
-async function requestHint() {
-  if(!checkTurn() || settings.hintMode==='off')return;
-  if(settings.hintMode==='once' && hintUsed)return;
-  const fen=chess.fen();
-  const gen=generation;
-  if(settings.hintMode==='once'){
-    hintUsed=true;
-    persist();
-  }
-  $('hintBtn').disabled=true;
-  $('hintDescription').textContent='Считаю лучший ход…';
-  try {
-    const result=await engine.search(fen, {
-      version:settings.version,level:10,ms:Math.max(350,settings.thinkTime)
-    });
-    if(gen!==generation || analysisOn || result.cancelled || chess.fen()!==fen)return;
-    if(!result.move)throw new Error('Нет подходящего хода');
+async function requestHint(automatic=false){
+  if(!checkTurn()||settings.hintMode==='off'||hintPending)return;
+  if(automatic&&(settings.hintMode!=='auto'||hint?.fen===chess.fen()||failedAutoHint===chess.fen()||!$('setupScreen').hidden))return;
+  if(settings.hintMode==='once'&&hintUsed)return;
+  const fen=chess.fen(),gen=generation,token={fen,gen};
+  hintPending=token;refresh();
+  try{
+    const result=await engine.search(fen,{version:settings.version,level:10,ms:Math.max(500,settings.thinkTime)});
+    if(hintPending!==token||gen!==generation||analysisOn||result.cancelled||chess.fen()!==fen)return;
+    if(!result.move)throw Error('Нет подходящего хода');
     hint={fen,move:result.move};
-  } catch(error){
-    if(gen===generation)toast('Подсказка: '+error.message);
+    if(settings.hintMode==='once'){hintUsed=true;persist();}
+  }catch(error){
+    if(hintPending===token&&gen===generation){
+      failedAutoHint=fen;
+      if(!automatic)toast('Подсказка: '+error.message);
+    }
+  }finally{
+    if(hintPending===token){hintPending=null;if(gen===generation)refresh();}
   }
-  if(gen===generation)refresh();
 }
 
 function newGame(){
@@ -508,7 +525,7 @@ function newGame(){
   initialFen=chess.fen();
   myColor=settings.color==='random'?(Math.random()<.5?'w':'b'):settings.color;
   flipped=myColor==='b';
-  selected=null;lastMove=null;hint=null;hintUsed=false;
+  selected=null;lastMove=null;hint=null;hintUsed=false;hintPending=null;failedAutoHint=null;
   busy=false;analysisOn=false;analyzing=false;report=null;viewIndex=0;retryChess=null;showBestArrow=false;
   $('settingsDetails').open=false;
   $('progressBar').style.width='0%';
@@ -523,7 +540,7 @@ function undo(){
   if(analysisOn)return;
   generation++;
   engine.cancel();
-  hint=null;selected=null;busy=false;
+  hint=null;hintPending=null;failedAutoHint=null;selected=null;busy=false;
   if(chess.history().length)chess.undo();
   if(chess.history().length && chess.turn()!==myColor)chess.undo();
   const all=chess.history({verbose:true});
@@ -551,14 +568,15 @@ function enterReview(){
   selected=null;
   analysisOn=true;
   analyzing=false;
-  retryChess=null;showBestArrow=false;
+  retryChess=null;showBestArrow=false;hintPending=null;failedAutoHint=null;
   analysisToken++;
   const {history,positions}=buildPositions();
   report={history,positions,scores:Array(positions.length).fill(null),
     best:Array(positions.length).fill(null),second:Array(positions.length).fill(null),
     rows:[],complete:false};
-  viewIndex=positions.length-1;
+  viewIndex=0;
   refresh();
+  window.scrollTo({top:0,behavior:'smooth'});
   void analyzeGame();
 }
 
@@ -569,7 +587,7 @@ function leaveReview(){
   analyzing=false;
   retryChess=null;showBestArrow=false;
   report=null;
-  hint=null;
+  hint=null;failedAutoHint=null;hintPending=null;
   refresh();
   if(!chess.isGameOver() && chess.turn()!==myColor)void makeEngineMove(generation);
 }
@@ -609,8 +627,10 @@ function renderReview() {
   const scored=report.scores.filter(Number.isFinite).length;
   $('moveCursor').textContent=viewIndex+' / '+total;
   $('progressBar').style.width=Math.round(scored / report.scores.length * 100)+'%';
-  $('whiteAccuracy').textContent=report.rows.length ? String(averageAccuracy(report.rows,'w') ?? '—')+'%' : '—';
-  $('blackAccuracy').textContent=report.rows.length ? String(averageAccuracy(report.rows,'b') ?? '—')+'%' : '—';
+  for(const [id,color] of [['whiteAccuracy','w'],['blackAccuracy','b']]){
+    const value=report.complete?averageAccuracy(report.rows.filter(Boolean),color):null;
+    $(id).textContent=value===null?'—':value+'%';
+  }
 
   const stats=$('reviewStats'), fragment=document.createDocumentFragment();
   if(report.complete) {
@@ -684,64 +704,73 @@ function renderReview() {
   $('nextBtn').disabled=viewIndex===total;
   $('lastBtn').disabled=viewIndex===total;
   $('reviewBestBtn').disabled=!report.best[Math.max(0,viewIndex-1)] || !!retryChess;
+  $('boardBestBtn').disabled=$('reviewBestBtn').disabled;
+  $('boardReviewLabel').textContent=$('reviewMove').textContent;
+  $('boardReviewAdvice').textContent=$('reviewAdvice').textContent;
   $('reviewRetryBtn').disabled=!report.complete || !total;
   $('reviewRetryBtn').textContent=retryChess?'Отменить попытку':'Попробовать ход';
   const moments=keyMoments(report.rows);
   $('reviewNextKeyBtn').disabled=!moments.length;
+  $('boardKeyBtn').disabled=!moments.length;
   $('analyzeBtn').disabled=analyzing;
   $('analyzeBtn').textContent=analyzing?'Stockfish анализирует…':report.complete?'↻ Пересчитать партию':'Анализировать всю партию';
 }
 
-async function analyzeGame() {
-  if(!report || analyzing)return;
-  analysisToken++;
-  const token=analysisToken;
-  analyzing=true;
-  const data=report;
-  const count=data.positions.length;
-  data.scores.fill(null);
-  data.best.fill(null);
-  data.second.fill(null);
-  data.rows=[];
-  data.complete=false;
-  $('reviewProgress').textContent='Запускаю Stockfish '+settings.version+' Lite…';
-  renderReview();
-  try {
+async function analyzeGame(){
+  if(!report||analyzing)return;
+  const token=++analysisToken,data=report,count=data.positions.length;
+  const active=()=>token===analysisToken&&analysisOn&&report===data;
+  analyzing=true;data.scores.fill(null);data.best.fill(null);data.second.fill(null);
+  data.rows=[];data.complete=false;
+  $('reviewProgress').textContent='Stockfish: сравнение фактических и лучших ходов…';
+  refresh();
+  try{
     for(let i=0;i<count;i++){
-      if(token!==analysisToken || !analysisOn)return;
-      const fen=data.positions[i],side=fen.split(' ')[1];
-      const result=await engine.search(fen,{
-        version:settings.version,level:10,ms:350,multiPV:2
-      });
-      if(token!==analysisToken || !analysisOn)return;
-      data.scores[i]=whiteScore(result,side);
-      data.best[i]=result.move;
-      data.second[i]=whiteScore(result.alternatives?.find(entry=>entry.rank===2),side);
-      $('reviewProgress').textContent='Анализ позиции '+(i+1)+' из '+count;
-      if(i%2===0 || i===count-1)refresh();
+      if(!active())return;
+      const fen=data.positions[i],game=new Chess(fen),side=game.turn();
+      const legal=game.moves({verbose:true});
+      if(!legal.length||game.isDraw()){
+        data.scores[i]=game.isCheckmate()?(side==='w'?-10000:10000):0;
+        continue;
+      }
+      const result=await engine.search(fen,{version:settings.version,level:10,ms:750,multiPV:2});
+      if(!active()||result.cancelled)return;
+      const best=whiteScore(result,side);
+      if(!Number.isFinite(best)||!result.move)throw Error('Не получена оценка позиции '+(i+1));
+      data.scores[i]=best;data.best[i]=result.move;
+      data.second[i]=whiteScore(result.alternatives?.find(entry=>entry.rank===2&&entry.depth===result.depth),side);
+      if(i<data.history.length){
+        const move=data.history[i],uci=moveUci(move);
+        let played=best;
+        if(uci!==result.move){
+          // A separate restricted root search has the same side to move and
+          // uses the same time budget. Do not compare mismatched FEN scores.
+          const matched=result.alternatives?.find(entry=>entry.move===uci&&entry.depth===result.depth);
+          if(matched)played=whiteScore(matched,side);
+          else{
+            const actual=await engine.search(fen,{version:settings.version,level:10,ms:750,multiPV:1,searchMove:uci});
+            if(!active()||actual.cancelled)return;
+            played=whiteScore(actual,side);
+          }
+          if(!Number.isFinite(played))throw Error('Не получена оценка сыгранного хода '+(i+1));
+        }
+        const rating=classifyMove({before:best,after:played,mover:move.color,move,
+          bestMove:result.move,secondBest:data.second[i],sacrifice:sacrificeAfter(fen,move)});
+        data.rows[i]={move,mover:move.color,...rating,forced:legal.length===1};
+      }
+      $('reviewProgress').textContent='Разбор '+Math.min(i+1,data.history.length)+' / '+data.history.length;
+      refresh();
     }
-    data.rows=data.history.map((move,i)=>{
-      const rating=classifyMove({
-        before:data.scores[i],after:data.scores[i+1],mover:move.color,
-        move,bestMove:data.best[i],secondBest:data.second[i],
-        sacrifice:sacrificeAfter(data.positions[i],move)
-      });
-      return {move,mover:move.color,...rating};
-    });
     data.complete=true;
-    $('reviewProgress').textContent='Готово: '+data.history.length+
-      ' полуходов. Использован локальный Stockfish '+settings.version+' Lite.';
-    toast('Полный разбор готов');
+    $('reviewProgress').textContent='Готово: '+data.history.length+' полуходов. Точность рассчитана локально.';
+    toast('Разбор готов');
   }catch(error){
-    if(token===analysisToken){
+    if(active()){
       $('reviewProgress').textContent='Ошибка анализа: '+error.message;
       toast('Не удалось рассчитать: '+error.message);
     }
   }finally{
-    if(token===analysisToken){
-      analyzing=false;
-      refresh();
-    }
+    if(active()){analyzing=false;refresh();}
   }
 }
 
@@ -812,13 +841,12 @@ boardElement.addEventListener('pointermove',event=>{
     document.body.appendChild(ghost);
     state.ghost=ghost;
     boardElement.classList.add('drag-active');
-    selectSquare(state.from);
-    boardElement.querySelector('[data-square="'+state.from+'"]')?.classList.add('drag-origin');
+    selected=state.from;
+    renderBoard();
   }
   if(state.ghost){
     event.preventDefault();
-    state.ghost.style.left=event.clientX+'px';
-    state.ghost.style.top=event.clientY+'px';
+    state.ghost.style.transform='translate3d('+event.clientX+'px,'+event.clientY+'px,0) translate(-50%,-50%)';
   }
 });
 boardElement.addEventListener('pointerup',event=>{
@@ -833,7 +861,10 @@ boardElement.addEventListener('pointerup',event=>{
   cleanupDrag();
   if(legal?.length){
     if(legal.some(move=>move.promotion))showPromotion(state.from,to);
-    else attemptMove(state.from,to);
+    else {
+      dropPoint={to,x:event.clientX,y:event.clientY};
+      attemptMove(state.from,to);
+    }
   }else{
     selected=null;
     refresh();
@@ -856,7 +887,7 @@ $('navGameBtn').addEventListener('click',()=>{
 });
 $('navReviewBtn').addEventListener('click',()=>{
   if(!analysisOn)enterReview();
-  if(analysisOn)$('reviewPanel').scrollIntoView({behavior:'smooth',block:'start'});
+  if(analysisOn)window.scrollTo({top:0,behavior:'smooth'});
 });
 $('engineVersion').addEventListener('change',readForm);
 $('playColor').addEventListener('change',readForm);
@@ -865,9 +896,18 @@ $('thinkTime').addEventListener('change',readForm);
 $('levelInput').addEventListener('input',readForm);
 $('undoBtn').addEventListener('click',undo);
 $('hintBtn').addEventListener('click',()=>void requestHint());
+$('autoHintBtn').addEventListener('click',()=>{
+  settings.hintMode=settings.hintMode==='auto'?'all':'auto';
+  hint=null;failedAutoHint=null;
+  if(hintPending){hintPending=null;engine.cancel();}
+  syncForm();persist();refresh();
+});
 $('flipBtn').addEventListener('click',()=>{flipped=!flipped;refresh();});
 $('reviewBtn').addEventListener('click',()=>analysisOn?leaveReview():enterReview());
 $('exitReviewBtn').addEventListener('click',leaveReview);
+$('boardExitBtn').addEventListener('click',leaveReview);
+$('boardBestBtn').addEventListener('click',()=>$('reviewBestBtn').click());
+$('boardKeyBtn').addEventListener('click',()=>$('reviewNextKeyBtn').click());
 $('analyzeBtn').addEventListener('click',()=>void analyzeGame());
 function jumpReview(index) {
   retryChess=null;selected=null;showBestArrow=false;
@@ -931,6 +971,7 @@ loadSaved();
 syncForm();
 const botMenu=initializeBotMenu({
   settings,
+  onClose(){refresh();},
   onStart(choice){
     Object.assign(settings,{
       botId:choice.botId,

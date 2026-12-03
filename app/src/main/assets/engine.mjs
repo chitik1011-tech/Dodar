@@ -111,7 +111,7 @@ export class LocalEngine {
       this.finish(null, {
         move: /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(best) ? best : null,
         scoreType: task.evalType,
-        score: task.evalNumber,
+        score: task.depth>0 ? task.evalNumber : null,
         depth: task.depth,
         pv: task.pv,
         alternatives: Object.entries(task.lines).map(([rank, item]) =>
@@ -131,7 +131,7 @@ export class LocalEngine {
   }
 
   // Serializes UCI commands so an old bestmove cannot be misattributed.
-  search(fen, { version = '19', level = 10, ms = 500, multiPV = 1 } = {}) {
+  search(fen, { version = '19', level = 10, ms = 500, multiPV = 1, searchMove = null } = {}) {
     const next = this.queue.catch(() => {}).then(async () => {
       await this.boot(version);
       const strength = Math.max(0, Math.min(20, Math.round((Number(level) - 1) * 20 / 9)));
@@ -140,6 +140,7 @@ export class LocalEngine {
       this.send('setoption name Skill Level value ' + strength);
       const lineCount = Math.max(1, Math.min(3, Math.round(Number(multiPV) || 1)));
       this.send('setoption name MultiPV value ' + lineCount);
+      if(searchMove!==null && !/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(searchMove))throw new Error('Invalid search move');
       this.send('position fen ' + fen);
       return new Promise((resolve, reject) => {
         const task = {
@@ -151,7 +152,7 @@ export class LocalEngine {
           this.close();
         }, duration + 30000);
         this.active = task;
-        this.send('go movetime ' + duration);
+        this.send('go movetime ' + duration + (searchMove ? ' searchmoves '+searchMove : ''));
       });
     });
     this.queue = next.catch(() => {});
