@@ -128,3 +128,33 @@ textarea{width:100%;background:#111b13;color:var(--text);border:1px solid #42544
  .moves-list{max-height:150px}
 }
 @media(max-width:350px){.field-grid{grid-template-columns:1fr}.button-row button{font-size:10px}.piece{font-size:clamp(26px,8.5vw,47px)}}
+
+
+/* Game Review: compact, information-first UI. */
+.review-headline{font-size:13px;font-weight:650;margin-bottom:12px;color:#d9e3d5}
+.review-stats{margin:12px 0 4px;display:grid;grid-template-columns:1fr;gap:2px}
+.review-stat-row{display:grid;grid-template-columns:35px 1fr 35px;align-items:center;text-align:center;min-height:27px;font-size:12px}
+.review-stat-row>span:first-child,.review-stat-row>span:last-child{font-variant-numeric:tabular-nums;font-weight:700}
+.review-stat-name{display:flex;justify-content:center;align-items:center;gap:8px;color:#b8c5b2;font-weight:500}
+.review-stat-name .mark{display:inline-grid;place-items:center;min-width:21px;height:21px;border-radius:50%;font-weight:750;background:#313d32;color:#dbe5d4}
+.mark.brilliant,.review-badge.brilliant{background:#16767b;color:white}
+.mark.great,.review-badge.great{background:#4f8eab;color:white}
+.mark.best,.review-badge.best{background:#7d9f4b;color:#fff}
+.mark.excellent,.review-badge.excellent{background:#6b9964;color:white}
+.mark.good,.review-badge.good{background:#5e8068;color:white}
+.mark.inaccuracy,.review-badge.inaccuracy{background:#d2a440;color:#181a14}
+.mark.mistake,.review-badge.mistake{background:#d7803c;color:#fff}
+.mark.miss,.review-badge.miss{background:#d6a049;color:#222}
+.mark.blunder,.review-badge.blunder{background:#c9544f;color:white}
+.review-badge{position:absolute;z-index:3;top:3px;right:3px;display:grid;place-items:center;min-width:21px;height:21px;padding:2px 3px;border-radius:50%;font-size:12px;font-weight:800;pointer-events:none;box-shadow:0 1px 5px #0006}
+.review-chart-note{color:#879683;font-size:10px;line-height:1.4;margin-top:3px}
+#evalChartSvg{cursor:crosshair;touch-action:pan-y}
+#evalChartSvg:focus-visible{outline:2px solid #cdeca8;outline-offset:2px}
+.review-move{font-size:14px;font-weight:700;border-left:3px solid #7f9d65}
+.review-advice{font-size:12px;line-height:1.5;color:#c1ceba;margin:9px 0 2px;min-height:35px}
+.review-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:9px 0 0}
+.review-actions button{font-size:12px;padding:10px 6px}
+.key-moment-btn{margin:8px 0 0;padding:10px 12px;width:100%;background:#293728;color:#badd99;font-size:12px;border-color:#43593b}
+.review-disclaimer{margin-top:12px}
+.move-cell{cursor:pointer}
+.move-cell .mark{font-weight:750}
