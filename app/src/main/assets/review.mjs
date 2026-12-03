@@ -34,6 +34,7 @@ export function expectedPoints(score) {
   return 1 / (1 + Math.exp(-score / 190));
 }
 export function expectedLoss(before, after, mover) {
+  if(!Number.isFinite(before)||!Number.isFinite(after))return null;
   const b = expectedPoints(mover === 'w' ? before : -before);
   const a = expectedPoints(mover === 'w' ? after : -after);
   return b === null || a === null ? null : Math.max(0, b - a);
@@ -50,7 +51,7 @@ export function classifyMove({
   const exactBest = Boolean(bestMove && actual === bestMove);
   const beforeChance = expectedPoints(mover === 'w' ? before : -before);
   const afterChance = expectedPoints(mover === 'w' ? after : -after);
-  const secondChance = expectedPoints(mover === 'w' ? secondBest : -secondBest);
+  const secondChance = Number.isFinite(secondBest) ? expectedPoints(mover === 'w' ? secondBest : -secondBest) : null;
   const uniqueGoodMove = exactBest && secondChance !== null &&
     beforeChance < .88 && afterChance - secondChance > .12;
   let kind;
@@ -58,13 +59,13 @@ export function classifyMove({
       beforeChance <= .87 && (exactBest || loss <= 12)) kind = 'brilliant';
   else if (uniqueGoodMove) kind = 'great';
   else if (exactBest) kind = 'best';
-  else if (chanceLoss <= .02) kind = 'excellent';
+  else if (chanceLoss <= .02 && loss <= 30) kind = 'excellent';
   else if (beforeChance >= .72 && afterChance < .62 &&
       chanceLoss >= .10) kind = 'miss';
-  else if (chanceLoss <= .05) kind = 'good';
-  else if (chanceLoss <= .10) kind = 'inaccuracy';
-  else if (chanceLoss <= .20) kind = 'mistake';
-  else kind = 'blunder';
+  else if (chanceLoss >= .20 || loss >= 350) kind = 'blunder';
+  else if (chanceLoss >= .10 || loss >= 170) kind = 'mistake';
+  else if (chanceLoss >= .05 || loss >= 80) kind = 'inaccuracy';
+  else kind = 'good';
   return { label:label(kind), loss, expectedLoss:chanceLoss, exactBest };
 }
 
@@ -79,18 +80,31 @@ export function labelForLoss(loss, isSacrifice = false) {
   if (loss <= 300) return label('mistake');
   return label('blunder');
 }
+// Independent conservative metric. Combining expected-score and centipawn
+// quality avoids giving nearly 100% to a major material loss merely because
+// a side was already winning or losing. Forced single legal moves are excluded.
 export function moveAccuracy(loss, fromExpectedPoints = false) {
   if (!Number.isFinite(loss)) return null;
-  return Math.max(0, Math.min(100,
-    100 * Math.exp(fromExpectedPoints ? -5.2 * loss : -loss / 170)));
+  return Math.max(0,Math.min(100,fromExpectedPoints
+    ? 103.1668*Math.exp(-4.354*Math.max(0,loss))-3.1669
+    : 100*Math.exp(-Math.max(0,loss)/145)));
+}
+export function rowAccuracy(row) {
+  if(row.forced)return null;
+  if(row.exactBest)return 100;
+  const cp=moveAccuracy(row.loss);
+  const win=moveAccuracy(row.expectedLoss,true);
+  if(cp===null)return win;
+  if(win===null)return cp;
+  return Math.min(win,cp);
 }
 export function averageAccuracy(rows, color) {
-  const values = rows
-    .filter(row => row.mover === color)
-    .map(row => Number.isFinite(row.expectedLoss)
-      ? moveAccuracy(row.expectedLoss, true) : moveAccuracy(row.loss))
-    .filter(value => value !== null);
-  return values.length ? Math.round(values.reduce((a, b) => a + b, 0) / values.length) : null;
+  const values=rows.filter(row=>row.mover===color).map(rowAccuracy)
+    .filter(Number.isFinite);
+  if(!values.length)return null;
+  const mean=values.reduce((sum,v)=>sum+v,0)/values.length;
+  const harmonic=values.length/values.reduce((sum,v)=>sum+1/Math.max(1,v),0);
+  return Math.round((mean+harmonic)/2);
 }
 export function countMoves(rows, color) {
   const totals = Object.fromEntries(REVIEW_CATEGORIES.map(item => [item.css, 0]));
