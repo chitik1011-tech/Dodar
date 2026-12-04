@@ -61,11 +61,12 @@ function pick(n){
 function play(from,to,kind=null){
  if(!playing||ended||tick())return;
  const t=clock.now();if(!game.move(from,to,kind))return;
- selected=null;ability=null;active=layer(to);ended=game.outcome();clock.move(opposite(game.turn),game.turn,!!ended,t);render(true);
- if(!ended&&mode==='bot'&&game.turn==='b')schedule();
+ selected=null;ability=null;active=layer(to);ended=game.outcome();clock.move(opposite(game.turn),game.turn,!!ended,t);
+ const reply=!ended&&mode==='bot'&&game.turn==='b';busy=reply;render(true);
+ if(reply)schedule();
 }
 function schedule(){
- busy=true;render();const job=++token;
+ busy=true;const job=++token;
  const finish=m=>{if(job!==token||!playing||ended)return;worker?.terminate();worker=null;busy=false;if(tick())return;if(m)play(m.from??null,m.to,m.kind||null);else{ended=game.outcome();render();}};
  try{worker=new Worker('./chaos3d-worker.mjs',{type:'module'});worker.onmessage=e=>finish(e.data);worker.onerror=()=>{if(job===token)finish(game.moves()[0]||game.ability('kill')[0]||game.ability('teleport')[0]||null);};worker.postMessage({board:game.board,color:game.turn,powers:game.powers});}
  catch{setTimeout(()=>{if(job===token)finish(bot3D(game.board,game.turn,game.powers));},0);}
