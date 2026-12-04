@@ -232,25 +232,49 @@ export class GrandGame{
   g.world.cities=g.cities;g.world.bridges=new Set(s.bridges);return g;
  }
 }
+// Simple offline campaign opponent, using only the public game actions.
 export function botTurn(g){
  const s=g.turn,cs=own(g,s);
  for(const c of cs){
+  if(g.money[s]<400)for(const r of ['goods','wood','ore'])if(c.stock[r]>=35)g.marketSell(c.id,r,15);
   if(c.queue.length)continue;
-  const plan=['farm','barracks','academy','lumber','mine','factory','airfield','station','depot'];
+  const plan=['farm','barracks','academy','lumber','mine','factory','airfield','station','depot',...(c.kind==='port'?['port']:[])];
   const b=plan.find(b=>!c.buildings[b]);if(b&&g.build(c.id,b))continue;
   const recruit=g.units.find(u=>u.side===s&&u.kind==='recruit'&&!u.carriedBy&&dist(u,c)<=3&&!u.training);
   if(recruit&&g.train(c.id,'infantry',recruit.id))continue;
-  if(g.units.filter(u=>u.side===s).length<35)g.train(c.id,c.buildings.factory?'tank':'recruit');
+  const troops=g.units.filter(u=>u.side===s);
+  if(troops.length>=45)continue;
+  const count=k=>troops.filter(u=>u.kind===k).length;
+  const options=[];
+  if(c.buildings.station&&count('train')<2)options.push('train');
+  if(c.buildings.port&&count('ship')<2)options.push('ship');
+  if(c.buildings.airfield){
+   if(count('transport')<2)options.push('transport');
+   if(count('fighter')<2)options.push('fighter');
+   if(count('drone')<3)options.push('drone');
+  }
+  if(c.buildings.factory){if(count('aa')<2)options.push('aa');if(count('tank')<4)options.push('tank');}
+  options.push('recruit');
+  for(const k of options)if(g.train(c.id,k))break;
  }
  for(const u of g.units.filter(u=>u.side===s&&!u.training&&!u.carriedBy)){
-  const enemy=g.units.find(v=>v.side!==s&&dist(u,v)<=UNITS[u.kind].range);if(enemy&&g.attack(u.id,enemy.id))continue;
-  const cities=g.cities.filter(c=>c.owner!==s&&c.home===s).sort((a,b)=>dist(u,a)-dist(u,b));const c=cities[0];if(!c)continue;
+  if(g.winner)break;
+  const d=UNITS[u.kind];
+  if(d.capacity){
+   if(!u.route){const from=cs.find(c=>c.x===u.x&&c.y===u.y),facility=u.kind==='ship'?'port':'station';
+    const to=cs.find(c=>c!==from&&c.buildings[facility]&&(u.kind==='ship'||c.home===from?.home));
+    if(from&&to)g.route(u.id,from.id,to.id,'goods');
+   }continue;
+  }
+  const enemy=g.units.find(v=>v.side!==s&&!v.carriedBy&&dist(u,v)<=d.range);if(enemy&&g.attack(u.id,enemy.id))continue;
+  const cities=g.cities.filter(c=>c.owner!==s&&c.home===s).sort((a,b)=>dist(u,a)-dist(u,b));
+  const c=cities[0];if(!c||u.kind==='recruit')continue;
   if(g.capture(u.id,c.id))continue;
-  const speed=UNITS[u.kind].speed;
+  const speed=d.speed;
   for(const n of [speed,Math.floor(speed/2),1]){
    const x=u.x+clamp(c.x-u.x,-n,n),y=u.y+clamp(c.y-u.y,-n,n);
    if(g.move(u.id,x,y)||g.move(u.id,x,u.y)||g.move(u.id,u.x,y))break;
   }
  }
- g.endTurn();
+ if(!g.winner)g.endTurn();
 }
