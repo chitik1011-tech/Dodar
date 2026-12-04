@@ -49,6 +49,11 @@ export function createCities(seed=12345){
    x:side==='w'?x+SHIFT:SIZE-1-(x+SHIFT),y:y+SHIFT,owner:i<3?side:null,home:side,pop:i===0?180:kind==='port'?65:85,
    buildings:{},queue:[],stock:{food: i<3?45:12,wood:i<3?35:8,ore:i<3?25:5,goods:i<3?20:3},hp:100});
  }
+ // Nearby frontier towns make discovery meaningful in the first few rounds.
+ for(const side of ['w','b'])for(let i=0;i<6;i++){
+  const x=SHIFT-180-i*130-Math.floor(hash(i,2,seed)*70),y=SHIFT+512+(i%2?1:-1)*(320+Math.floor(i/2)*170);
+  out.push({id:'uf'+side+i,kind:'city',name:'Форпост '+side.toUpperCase()+'-'+(i+1),x:side==='w'?x:SIZE-1-x,y,owner:null,home:side,pop:50,buildings:{},queue:[],stock:{food:12,wood:8,ore:5,goods:3},hp:100});
+ }
  for(let gy=0;gy<10;gy++)for(let gx=0;gx<10;gx++){
   const x=gx*5000+600+Math.floor(hash(gx,gy,seed)*3800),y=gy*5000+600+Math.floor(hash(gy,gx,seed^123)*3800);
   if(Math.abs(x-SIZE/2)<500)continue;
@@ -159,6 +164,16 @@ export class GrandGame{
   }
   const ox=u.x,oy=u.y;u.x=x;u.y=y;u.moved=true;const steps=Math.max(1,Math.ceil(dist({x:ox,y:oy},u)/CHUNK));for(let j=0;j<=steps;j++)this.reveal(u.side,Math.round(ox+(x-ox)*j/steps),Math.round(oy+(y-oy)*j/steps),this.scoutRadius(u));for(const v of this.units.filter(v=>v.carriedBy===u.id)){v.x=x;v.y=y;}u.order=null;return true;
  }
+ expedition(id,x,y){
+  const u=this.unit(id);if(this.winner||!u||u.side!==this.turn||u.kind!=='recon'||u.training||!valid(x,y))return false;
+  u.order={x,y};return true;
+ }
+ advanceExpedition(u){
+  const dest=u.order;if(!dest||u.moved||u.kind!=='recon')return;
+  const speed=Math.max(1,Math.floor(UNITS[u.kind].speed*(u.supplied===false?.5:1)));
+  const x=u.x+clamp(dest.x-u.x,-speed,speed),y=u.y+clamp(dest.y-u.y,-speed,speed);
+  if(this.move(u.id,x,y)){if(x!==dest.x||y!==dest.y)u.order=dest;}else if(x===u.x&&y===u.y)u.order=null;
+ }
  bridge(id,x,y){
   const u=this.unit(id);
   if(this.winner||!u||u.side!==this.turn||u.kind!=='engineer'||u.acted||!valid(x,y)||dist(u,{x,y})>1||this.world.terrain(x,y)!=='swamp'||this.money[this.turn]<45)return false;
@@ -210,6 +225,7 @@ export class GrandGame{
  endTurn(){
   if(this.winner)return false;const side=this.turn;
   let revenue=0,expenses=0,production=0;
+  for(const u of this.units.filter(u=>u.side===side&&u.order))this.advanceExpedition(u);
   for(const c of own(this,side)){
    const tax=Math.floor(c.pop*.20*(.8+hash(c.x,this.round,this.seed)*.4));revenue+=tax;
    const b=c.buildings,foodUse=Math.ceil(c.pop/35);
