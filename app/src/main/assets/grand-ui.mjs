@@ -38,6 +38,7 @@ function cityPanel(p){
  p.append(el('p',sideName(c.owner)+' · население '+c.pop+' · '+c.x+', '+c.y));
  if(c.owner===g.turn)stocks(p,c);
  if(c.owner!==g.turn){p.append(el('p','Чужой или нейтральный город. Для присоединения нужна наземная обученная фигура.'));return;}
+ if(c.occupation)p.append(el('p','Оккупация: '+c.occupation+' ход. До интеграции производство и налоги снижены, новые заказы недоступны.'));
  const pop=g.population(c.id);p.append(el('p','Работники: '+pop.workers+' · резерв: '+pop.reserve+' · мобилизовано: '+pop.mobilized));
  const existing=Object.keys(c.buildings).map(k=>BUILDINGS[k].name);
  p.append(el('p','Постройки: '+(existing.join(', ')||'нет')));
@@ -110,7 +111,7 @@ function render(){
  $('gExplored').textContent='Разведано: '+(g.explored[g.turn].size*CHUNK*CHUNK/ (SIZE*SIZE)*100).toFixed(3)+'% · '+g.cities.filter(c=>g.known(g.turn,c.x,c.y)).length+' поселений';
  $('gMarket').textContent='Рынок: стройка '+g.market.build+'% · еда '+g.market.food+'% · товары '+g.market.goods+'%';
  $('gEnd').disabled=!can();
- $('gStatus').textContent=g.winner?sideName(g.winner)+' победила':busy?'Бот управляет страной…':message||({move:'Нажми на клетку назначения.',expedition:'Выбери далёкую точку: разведчик будет лететь туда каждый ход.',attack:'Выбери вражескую фигуру.',capture:'Выбери город рядом с отрядом.',bridge:'Выбери соседнее болото.',load:'Выбери свою фигуру рядом с самолётом.',unload:'Выбери свободную соседнюю клетку.'}[action]||'Выбери город или отряд. Карта: перетаскивание и масштаб.');
+ $('gStatus').textContent=g.winner?sideName(g.winner)+' победила':busy?'Бот управляет страной…':message||({move:'Нажми на клетку назначения.',expedition:'Выбери далёкую точку: разведчик будет лететь туда каждый ход.',attack:'Выбери вражескую фигуру.',capture:'Выбери город рядом с отрядом.',bridge:'Выбери соседнюю клетку реки или болота.',load:'Выбери свою фигуру рядом с самолётом.',unload:'Выбери свободную соседнюю клетку.'}[action]||'Выбери город или отряд. Карта: перетаскивание и масштаб.');
  for(const b of $('gTabs').children)b.classList.toggle('active',b.dataset.tab===tab);
  const p=$('gPanel');p.replaceChildren();({city:cityPanel,army:armyPanel,logistics:logisticsPanel,economy:economyPanel,population:populationPanel}[tab])(p);
  const t=point&&g.known(g.turn,point.x,point.y)?g.world.details(point.x,point.y):null;
