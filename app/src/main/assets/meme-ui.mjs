@@ -19,12 +19,13 @@ function art(piece){
 const images=Object.fromEntries(['w','b'].flatMap(c=>Object.keys(TYPES).map(t=>[c+t,art(c+t)])));
 const img=p=>{const el=document.createElement('img');el.src=images[p];el.alt='';el.draggable=false;return el;};
 let game=new MemeGame(),mode='bot',rotate=false,selected=null,pending=null,busy=false,playing=false,token=0,ended=null;
+let drag=null,suppressClickUntil=0;
 const clock=new ChessClock();
 const color=c=>c==='w'?'Белые':'Чёрные';
 const board=$('memeBoard');
 for(let i=0;i<64;i++){
  const cell=document.createElement('button');cell.type='button';cell.dataset.square=square(i);cell.dataset.index=i;cell.setAttribute('role','gridcell');
- cell.addEventListener('click',()=>select(i));board.append(cell);
+ cell.addEventListener('click',()=>{if(performance.now()>=suppressClickUntil)select(i);});board.append(cell);
 }
 for(const [t,meta] of Object.entries(TYPES)){
  const row=document.createElement('div');row.className='meme-type';
@@ -34,7 +35,7 @@ for(const [t,meta] of Object.entries(TYPES)){
 function tick(){
  if(!playing||ended)return;
  if(clock.tick()){
-  ended={winner:opposite(clock.flag),reason:'Время вышло'};
+  ended={winner:opposite(clock.flag),reason:'Время вышло'};cancelDrag();
   busy=false;token++;pending=null;if($('memePromotion').open)$('memePromotion').close();render();
  }
 }
@@ -107,6 +108,40 @@ function select(i){
  }
  selected=game.board[i]?.[0]===game.turn&&i!==selected?i:null;render();
 }
+// Dragging uses the same validated move path as tapping, including promotion.
+function cancelDrag(){
+ const d=drag;drag=null;d?.ghost?.remove();
+ if(d)board.children[d.from].classList.remove('drag-origin');
+}
+board.addEventListener('pointerdown',e=>{
+ if(drag||!playing||busy||ended||pending||mode==='bot'&&game.turn==='b'||(e.pointerType==='mouse'&&e.button!==0))return;
+ const cell=e.target.closest('[data-index]');if(!cell)return;
+ const from=Number(cell.dataset.index);if(game.board[from]?.[0]!==game.turn)return;
+ drag={from,id:e.pointerId,x:e.clientX,y:e.clientY,ghost:null};
+});
+board.addEventListener('pointermove',e=>{
+ if(!drag||drag.id!==e.pointerId)return;
+ if(!drag.ghost&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>8){
+  board.setPointerCapture(e.pointerId);
+  selected=drag.from;render();
+  const g=img(game.board[drag.from]);g.className='drag-ghost';
+  const size=board.clientWidth/8;g.style.width=size+'px';g.style.height=size+'px';
+  document.body.append(g);drag.ghost=g;board.children[drag.from].classList.add('drag-origin');
+ }
+ if(drag.ghost){
+  e.preventDefault();drag.ghost.style.transform='translate3d('+e.clientX+'px,'+e.clientY+'px,0) translate(-50%,-50%) rotate('+(mode==='friend'&&rotate&&game.turn==='b'?180:0)+'deg)';
+ }
+});
+board.addEventListener('pointerup',e=>{
+ if(!drag||drag.id!==e.pointerId)return;
+ const active=!!drag.ghost;const from=drag.from;cancelDrag();if(!active)return;
+ suppressClickUntil=performance.now()+400;
+ const cell=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-index]');
+ if(cell&&board.contains(cell)&&game.moves(from).some(m=>m.to===Number(cell.dataset.index))){
+  selected=from;select(Number(cell.dataset.index));
+ }else{selected=null;render();}
+});
+board.addEventListener('pointercancel',()=>{cancelDrag();selected=null;render();});
 $('memePromotion').addEventListener('close',()=>{pending=null;});
 $('memeCancel').onclick=()=>$('memePromotion').close();
 $('memeOpponent').onclick=e=>{
@@ -119,10 +154,10 @@ $('memeStart').onclick=()=>{
  document.body.classList.toggle('bullet-mode',clock.seconds===60);
  $('memeSetup').hidden=true;$('memePlay').hidden=false;$('memeLegend').open=false;render();
 };
-$('memeReset').onclick=()=>{token++;busy=false;playing=false;clock.pause();selected=null;pending=null;if($('memePromotion').open)$('memePromotion').close();$('memeSetup').hidden=false;$('memePlay').hidden=true;$('memeLegend').open=true;};
+$('memeReset').onclick=()=>{cancelDrag();token++;busy=false;playing=false;clock.pause();selected=null;pending=null;if($('memePromotion').open)$('memePromotion').close();$('memeSetup').hidden=false;$('memePlay').hidden=true;$('memeLegend').open=true;};
 $('memeUndo').onclick=()=>{
  if(!game.history.length||clock.flag)return;
- token++;busy=false;ended=null;selected=null;let count=0;
+ cancelDrag();token++;busy=false;ended=null;selected=null;let count=0;
  if(game.undo())count++;if(mode==='bot'&&game.turn==='b'&&game.undo())count++;
  clock.undo(count,game.turn);render();
 };
