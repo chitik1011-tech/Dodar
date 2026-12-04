@@ -6,7 +6,7 @@ const SHIFT=(SIZE-1024)/2;
 const CHUNKS=Math.ceil(SIZE/CHUNK);
 const chunkKey=(x,y)=>Math.floor(y/CHUNK)*CHUNKS+Math.floor(x/CHUNK);
 export const OTHER=s=>s==='w'?'b':'w';
-export const TERRAIN={plain:'Равнина',forest:'Лес',hill:'Холмы',rock:'Горы',swamp:'Болото',water:'Вода',coast:'Берег',dense:'Густой лес',desert:'Пустыня',lake:'Озеро',field:'Поле',urban:'Городская застройка'};
+export const TERRAIN={plain:'Равнина',forest:'Лес',hill:'Холмы',rock:'Горы',swamp:'Болото',water:'Река',coast:'Берег',dense:'Густой лес',desert:'Пустыня',lake:'Озеро',field:'Поле',urban:'Городская застройка'};
 export const BUILDINGS={
  farm:{name:'Ферма',cost:140,time:2,upkeep:4},
  lumber:{name:'Лесопилка',cost:170,time:2,upkeep:5},
@@ -118,7 +118,7 @@ export class GrandGame{
  quoteUnit(k){return UNITS[k]?Math.round(UNITS[k].cost*this.market.goods/100):Infinity;}
  canBuild(id,b){
   const c=this.validCity(id),d=BUILDINGS[b];
-  return !!(!this.winner&&c&&d&&!c.buildings[b]&&!c.queue.some(q=>q.kind==='build'&&q.type===b)&&c.queue.length<5&&this.money[this.turn]>=this.quoteBuild(b)&&(b!=='port'||c.kind==='port'));
+  return !!(!this.winner&&c&&d&&!c.occupation&&!c.buildings[b]&&!c.queue.some(q=>q.kind==='build'&&q.type===b)&&c.queue.length<5&&this.money[this.turn]>=this.quoteBuild(b)&&(b!=='port'||c.kind==='port'));
  }
  build(id,b){
   if(!this.canBuild(id,b))return false;
@@ -127,7 +127,7 @@ export class GrandGame{
  }
  canTrain(id,k,recruitId=null){
   const c=this.validCity(id),d=UNITS[k],u=this.unit(recruitId);
-  return !!(!this.winner&&c&&d&&c.buildings[d.building]&&c.queue.length<5&&this.money[this.turn]>=this.quoteUnit(k)&&workforce(c).reserve>=personnel(k,d)&&(!d.training||(u&&u.side===this.turn&&u.kind==='recruit'&&!u.carriedBy&&dist(u,c)<=3&&!u.training)));
+  return !!(!this.winner&&c&&d&&!c.occupation&&c.buildings[d.building]&&c.queue.length<5&&this.money[this.turn]>=this.quoteUnit(k)&&workforce(c).reserve>=personnel(k,d)&&(!d.training||(u&&u.side===this.turn&&u.kind==='recruit'&&!u.carriedBy&&dist(u,c)<=3&&!u.training)));
  }
  train(id,k,recruitId=null){
   if(!this.canTrain(id,k,recruitId))return false;
@@ -185,14 +185,14 @@ export class GrandGame{
  }
  bridge(id,x,y){
   const u=this.unit(id);
-  if(this.winner||!u||u.side!==this.turn||u.kind!=='engineer'||u.acted||!valid(x,y)||dist(u,{x,y})>1||this.world.terrain(x,y)!=='swamp'||this.money[this.turn]<45)return false;
+  if(this.winner||!u||u.side!==this.turn||u.kind!=='engineer'||u.acted||!valid(x,y)||dist(u,{x,y})>1||!['swamp','water'].includes(this.world.terrain(x,y))||this.money[this.turn]<45)return false;
   this.money[this.turn]-=45;this.financeRecord('construction',-45);this.world.bridges.add(key(x,y));u.acted=true;return true;
  }
  attack(id,target){
   const u=this.unit(id),v=this.unit(target);if(!u||!v||u.side!==this.turn||v.side===u.side||u.acted||u.training||u.carriedBy||v.carriedBy||this.winner)return false;
   const a=UNITS[u.kind],b=UNITS[v.kind];if(!a.attack||dist(u,v)>a.range||a.airOnly&&b.domain!=='air'||b.domain==='air'&&!['air','aa'].includes(a.domain)&&u.kind!=='aa')return false;
   v.hp-=Math.max(1,Math.round(a.attack*(u.supplied===false?.5:1)));u.acted=true;
-  if(v.hp<=0){for(const lost of this.units.filter(t=>t.id===v.id||t.carriedBy===v.id))release(this.city(lost.homeCity),lost.personnel);this.units=this.units.filter(t=>t.id!==v.id&&t.carriedBy!==v.id);this.routes=this.routes.filter(r=>r.unit!==v.id);this.note(UNITS[v.kind].name+' выбыл из игры');}
+  if(v.hp<=0){for(const lost of this.units.filter(t=>t.id===v.id||t.carriedBy===v.id)){const home=this.city(lost.homeCity);release(home,lost.personnel);if(home)home.pop=Math.max(0,home.pop-(lost.personnel||0));}this.units=this.units.filter(t=>t.id!==v.id&&t.carriedBy!==v.id);this.routes=this.routes.filter(r=>r.unit!==v.id);this.note(UNITS[v.kind].name+' выбыл из игры');}
   return true;
  }
  load(id,passenger){
@@ -209,7 +209,7 @@ export class GrandGame{
   const u=this.unit(id),c=this.city(cityId);
   if(this.winner||!u||!c||u.side!==this.turn||u.acted||u.training||u.carriedBy||UNITS[u.kind].domain!=='land'||u.kind==='recruit'||c.owner===u.side||dist(u,c)>2||this.units.some(v=>v.side===OTHER(u.side)&&!v.carriedBy&&UNITS[v.kind].domain==='land'&&dist(v,c)<=3))return false;
   for(const q of c.queue){release(c,q.personnel);if(q.recruitId!==null&&q.recruitId!==undefined){const trainee=this.unit(q.recruitId);if(trainee)trainee.training=false;}}
-  c.owner=u.side;c.queue=[];u.acted=true;for(const r of this.routes.filter(r=>r.from===c.id||r.to===c.id)){const v=this.unit(r.unit);if(v)v.route=null;}this.routes=this.routes.filter(r=>r.from!==c.id&&r.to!==c.id);this.note('Занят город '+c.name);
+  c.owner=u.side;c.occupation=3;c.queue=[];u.acted=true;for(const r of this.routes.filter(r=>r.from===c.id||r.to===c.id)){const v=this.unit(r.unit);if(v)v.route=null;}this.routes=this.routes.filter(r=>r.from!==c.id&&r.to!==c.id);this.note('Занят город '+c.name);
   if(c.kind==='capital'&&c.home!==u.side)this.winner=u.side;return true;
  }
  route(id,from,to,resource='goods'){
@@ -237,11 +237,11 @@ export class GrandGame{
   let revenue=0,expenses=0,production=0;
   for(const u of this.units.filter(u=>u.side===side&&u.order))this.advanceExpedition(u);
   for(const c of own(this,side)){
-   const output=productivity(c);const tax=Math.floor(c.pop*this.finance.tax[side]/100*output*(.8+hash(c.x,this.round,this.seed)*.4));revenue+=tax;
+   const output=productivity(c)*(c.occupation?.5:1);const tax=Math.floor(c.pop*this.finance.tax[side]/100*output*(.8+hash(c.x,this.round,this.seed)*.4));revenue+=tax;
    const b=c.buildings,foodUse=Math.ceil(c.pop/35);
    c.stock.food+=b.farm?Math.floor(18*output):2;c.stock.wood+=b.lumber?Math.floor(12*output):0;c.stock.ore+=b.mine?Math.floor(10*output):0;
    if(b.factory&&c.stock.ore>=4&&c.stock.wood>=2&&output>0){c.stock.ore-=4;c.stock.wood-=2;const n=Math.floor(12*output);c.stock.goods+=n;production+=n;}
-   const food=Math.min(c.stock.food,foodUse);c.stock.food-=food;c.pop=clamp(c.pop+(food===foodUse?1:-2),25,300);updatePopulation(c,food===foodUse);if(this.finance.tax[side]>25)c.demography.wellbeing=Math.max(20,c.demography.wellbeing-2);
+   const food=Math.min(c.stock.food,foodUse);c.stock.food-=food;c.pop=clamp(c.pop+(food===foodUse?1:-2),25,300);updatePopulation(c,food===foodUse);if(c.occupation)c.occupation--;if(this.finance.tax[side]>25)c.demography.wellbeing=Math.max(20,c.demography.wellbeing-2);
    for(const k of Object.keys(b))expenses+=BUILDINGS[k].upkeep;
    const q=c.queue[0];
    if(q){q.left=Math.max(0,q.left-1);if(q.left===0){
