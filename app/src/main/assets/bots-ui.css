@@ -308,3 +308,8 @@ body.review-mode .analysis-panel{order:-1}
  body.review-mode .board-shell{max-width:min(100%,calc(100dvh - 242px))}
 }
 @media(max-width:350px){.button-row button{font-size:9px}.top-bots-btn{font-size:11px}.brand b{font-size:15px}}
+
+/* Pass-and-play: rotate the image, never its square or the board. */
+.board .piece{transform:rotate(var(--piece-angle,0deg));transition:opacity .15s ease,transform .18s ease;}
+.bullet-mode .board .piece{transition:none!important}
+@media(prefers-reduced-motion:reduce){.board .piece{transition:none!important}}
