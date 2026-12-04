@@ -187,22 +187,37 @@ test('offline play, Stockfish response, hint and full review', { timeout: 240000
     await page.locator('#memeOpponent [data-mode="friend"]').click();
     await page.locator('#memeRotate').check();
     await page.locator('#memeStart').click();
-    assert.equal(await page.locator('#memeBoard .square').count(),64);
+    assert.equal(await page.locator('#memeBoard .square').count(),256);
     assert.equal(await page.locator('#memeBoard img.piece').count(),32);
-    // Frog c1 leaps to c3 through its own pawn on c2.
-    await page.locator('#memeBoard [data-square="c1"]').click();
-    assert.ok(await page.locator('#memeBoard [data-square="c3"]').evaluate(e=>e.classList.contains('possible')));
-    await page.locator('#memeBoard [data-square="c3"]').click();
-    assert.equal(await page.locator('#memeBoard [data-square="c3"]').getAttribute('data-piece'),'wf');
+    for(const sq of ['h1','i1'])assert.equal(await page.locator('#memeBoard [data-square="'+sq+'"]').getAttribute('data-piece'),'wk');
+    for(const sq of ['h16','i16'])assert.equal(await page.locator('#memeBoard [data-square="'+sq+'"]').getAttribute('data-piece'),'bk');
+    const readBoard=()=>page.locator('#memeBoard .square').evaluateAll(cells=>cells.map(c=>c.dataset.piece||null));
+    const starting=await readBoard();
+    const choose=()=>page.evaluate(async()=>{
+      const {legalMoves,square}=await import('./meme-game.mjs');
+      const b=[...document.querySelectorAll('#memeBoard .square')].map(c=>c.dataset.piece||null);
+      const m=legalMoves(b,'w')[0];return {from:square(m.from),to:square(m.to),piece:b[m.from]};
+    });
+    const m=await choose();
+    await page.locator('#memeBoard [data-square="'+m.from+'"]').click();
+    assert.ok(await page.locator('#memeBoard [data-square="'+m.to+'"]').evaluate(e=>e.classList.contains('possible')));
+    await page.locator('#memeBoard [data-square="'+m.to+'"]').click();
+    assert.equal(await page.locator('#memeBoard [data-square="'+m.to+'"]').getAttribute('data-piece'),m.piece);
     assert.match(await page.locator('#memeStatus').innerText(),/Чёрные/);
     await page.locator('#memeUndo').click();
-    assert.equal(await page.locator('#memeBoard [data-square="c1"]').getAttribute('data-piece'),'wf');
+    assert.deepEqual(await readBoard(),starting);
+    await page.locator('#memeZoom').click();
+    assert.ok(await page.locator('#memeViewport').evaluate(e=>e.scrollWidth>e.clientWidth));
+    await page.locator('#memeZoom').click();
     await page.locator('#memeReset').click();
     await page.locator('#memeOpponent [data-mode="bot"]').click();
     await page.locator('#memeStart').click();
-    await page.locator('#memeBoard [data-square="c1"]').click();
-    await page.locator('#memeBoard [data-square="c3"]').click();
+    assert.notDeepEqual(await readBoard(),starting);
+    const next=await choose();
+    await page.locator('#memeBoard [data-square="'+next.from+'"]').click();
+    await page.locator('#memeBoard [data-square="'+next.to+'"]').click();
     await page.waitForFunction(()=>document.querySelector('#memeStatus').textContent.includes('Белые'),null,{timeout:15000});
+    assert.ok((await page.locator('#memeHistory').innerText()).includes('1.'));
     assert.deepEqual(pageErrors,[]);
   } finally {
     if(browser) await browser.close();
