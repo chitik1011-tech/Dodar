@@ -100,5 +100,25 @@ test('trade, tax and deficit ledger affect cash and survive serialization',()=>{
  assert.ok(g.setTax(10));assert.equal(g.setTax(99),false);assert.equal(g.finance.tax.w,10);
  g.money.w=0;for(let i=0;i<20;i++)g.spawn(c,'train');
  cycle(g);assert.ok(g.finance.debt.w>0);assert.ok(g.finance.ledger.w.some(e=>e.kind==='upkeep'));
- const s=g.snapshot();assert.equal(s.schema,2);assert.deepEqual(GrandGame.restore(s).snapshot(),s);
+ const s=g.snapshot();assert.equal(s.schema,3);assert.deepEqual(GrandGame.restore(s).snapshot(),s);
+});
+
+test('research uses money, advances by owned turns and persists completed technology',()=>{
+ const g=new GrandGame(14),cash=g.money.w;
+ assert.ok(g.startResearch('agriculture'));assert.equal(g.money.w,cash-140);assert.equal(g.startResearch('industry'),false);
+ cycle(g);cycle(g);assert.equal(g.nations.w.research.left,1);cycle(g);
+ assert.ok(g.nations.w.tech.includes('agriculture'));assert.equal(g.nations.w.research,null);
+ assert.equal(g.startResearch('agriculture'),false);assert.equal(g.startResearch('energy'),false);
+ assert.deepEqual(GrandGame.restore(g.snapshot()).snapshot(),g.snapshot());
+});
+test('policy consumes political capital and changes economic output',()=>{
+ const a=new GrandGame(14),b=new GrandGame(14);assert.ok(a.setPolicy('civil'));assert.equal(a.nations.w.political,20);
+ assert.equal(a.setPolicy('civil'),false);cycle(a);cycle(b);assert.ok(a.last.w.revenue>b.last.w.revenue);assert.equal(a.nations.w.political,24);
+});
+test('industry consumes finite energy and materials, records wear, repairs and stops without input',()=>{
+ const g=new GrandGame(14),c=g.city('w0');c.buildings.power=true;c.buildings.steel=true;c.buildings.workshops=true;
+ cycle(g);assert.ok(c.industry.power.output>0);assert.ok(c.industry.steel.output>0);assert.ok(c.industry.workshops.output>0);assert.ok(c.industry.workshops.wear>0);
+ const cash=g.money.w;assert.ok(g.repairIndustry(c.id,'workshops'));assert.equal(g.money.w,cash-35);assert.equal(c.industry.workshops.wear,0);
+ c.stock.energy=0;c.stock.wood=0;c.stock.steel=0;cycle(g);assert.equal(c.industry.workshops.output,0);
+ assert.match(c.industry.workshops.reason,/Нет сырья/);
 });
