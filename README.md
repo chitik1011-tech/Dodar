@@ -65,3 +65,7 @@ The 12 offline opponents no longer switch between uniform random moves and a coa
 ## Piece-only rotation (0.8)
 
 In a local friend game, the optional rotation setting turns all piece artwork by 180 degrees for the player seated across the phone. The squares, file/rank labels, clocks and player positions do not move. Dragged pieces and promotion icons follow the current orientation. The one-minute mode switches instantly; other games use a short transition. Manual board flip remains independent.
+
+## Meme pieces (0.9)
+
+Three original offline SVG sets — cats, capybaras and pixel characters — join the classic and modern sets. Select a theme using illustrated cards before a bot or friend match. All roles have distinct headgear and role labels, and the two colors have contrasting palettes. Dragging, promotion and piece-only rotation use the same artwork.

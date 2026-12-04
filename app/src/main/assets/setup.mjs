@@ -1,3 +1,6 @@
+import { CLASSIC_PIECES } from './pieces-classic.mjs';
+import { MODERN_PIECES } from './pieces-modern.mjs';
+import { MEME_PIECES } from './pieces-memes.mjs';
 // GPL-3.0-or-later. All setup UI operates locally.
 import { BOTS, BOT_GROUPS, botById } from './bots.mjs';
 
@@ -109,6 +112,19 @@ export function initializeBotMenu({settings,onStart,onClose}) {
   $('friendAutoFlip').addEventListener('change',()=>{state.autoFlip=$('friendAutoFlip').checked;});
   bind('colorChoices','color','color');
   bind('modeChoices','mode','mode');
+  const themes={classic:CLASSIC_PIECES,modern:MODERN_PIECES,...MEME_PIECES};
+  for(const button of $('pieceChoices').querySelectorAll('[data-pieces]')){
+    const name=button.textContent;
+    const preview=document.createElement('span');
+    preview.className='piece-preview';
+    preview.setAttribute('aria-hidden','true');
+    for(const key of ['wk','bq','wn']){
+      const img=document.createElement('img');img.src=themes[button.dataset.pieces][key];img.alt='';
+      preview.append(img);
+    }
+    const label=document.createElement('span');label.textContent=name;
+    button.replaceChildren(preview,label);
+  }
   bind('pieceChoices','pieces','pieces');
   bind('boardChoices','board','board');
 

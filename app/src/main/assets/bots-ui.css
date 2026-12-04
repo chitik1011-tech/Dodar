@@ -313,3 +313,10 @@ body.review-mode .analysis-panel{order:-1}
 .board .piece{transform:rotate(var(--piece-angle,0deg));transition:opacity .15s ease,transform .18s ease;}
 .bullet-mode .board .piece{transition:none!important}
 @media(prefers-reduced-motion:reduce){.board .piece{transition:none!important}}
+
+/* Offline piece theme gallery */
+.piece-choice-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.piece-choice-grid .choice{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-width:0;padding:8px 4px;font-size:12px;white-space:normal}
+.piece-preview{display:flex;justify-content:center;align-items:center;width:100%;height:44px;background:linear-gradient(90deg,#eeeed2 33.33%,#769656 33.33% 66.66%,#eeeed2 66.66%);border-radius:4px;overflow:hidden}
+.piece-preview img{width:33.33%;height:100%;object-fit:contain;pointer-events:none}
+@media(min-width:741px){.piece-choice-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
