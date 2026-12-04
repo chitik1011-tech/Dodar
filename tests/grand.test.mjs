@@ -2,12 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {GrandGame,WorldMap,SIZE,START,UNITS,footprint,botTurn} from '../app/src/main/assets/grand-game.mjs';
 const cycle=g=>{assert.equal(g.turn,'w');assert.ok(g.endTurn());assert.ok(g.endTurn());};
-test('million-cell deterministic map; mirrored cities, no factories or troops initially',()=>{
- const g=new GrandGame(33);assert.equal(SIZE*SIZE,1048576);assert.equal(g.units.length,0);assert.equal(g.money.w,START);assert.equal(g.money.b,START);
+test('2.5-billion-cell deterministic map; mirrored cities, no factories or troops initially',()=>{
+ const g=new GrandGame(33);assert.equal(SIZE*SIZE,2500000000);assert.equal(g.units.length,0);assert.equal(g.money.w,START);assert.equal(g.money.b,START);
  assert.equal(g.cities.filter(c=>c.kind==='capital').length,2);
  assert.ok(g.cities.every(c=>!Object.keys(c.buildings).length&&!c.queue.length));
- assert.equal(g.world.terrain(512,512),'water');assert.equal(g.world.terrain(447,512),'coast');
- for(const [x,y] of [[9,11],[134,500],[341,695],[512,200]])assert.equal(g.world.terrain(x,y),g.world.terrain(1023-x,y));
+ assert.equal(g.world.terrain(25000,25000),'water');assert.equal(g.world.terrain(g.city('w4').x,g.city('w4').y),'coast');
+ for(const [x,y] of [[9,11],[134,500],[341,695],[512,200]])assert.equal(g.world.terrain(x,y),g.world.terrain(SIZE-1-x,y));
  assert.equal(new WorldMap(33).terrain(80,600),g.world.terrain(80,600));
 });
 test('construction queues and recruitment require facilities and training takes turns',()=>{
@@ -34,9 +34,9 @@ test('train and ship routes require infrastructure and transfer finite inventory
 });
 test('tank has nine cells; aircraft and air defenses follow separate domains',()=>{
  const g=new GrandGame(4),c=g.city('w0'),t=g.spawn(c,'tank'),aa=g.spawn(c,'aa'),plane=g.spawn(g.city('b0'),'fighter');
- assert.equal(footprint(t).length,9);assert.ok(!g.canStand(t,1023,1023));
+ assert.equal(footprint(t).length,9);assert.ok(!g.canStand(t,SIZE-1,SIZE-1));
  plane.x=aa.x;plane.y=aa.y;const hp=plane.hp;assert.ok(g.attack(aa.id,plane.id));assert.ok(plane.hp<hp);assert.equal(g.attack(aa.id,plane.id),false);
- assert.equal(g.attack(t.id,plane.id),false);assert.ok(g.canStand(plane,512,512));assert.equal(g.canStand(t,512,512),false);
+ assert.equal(g.attack(t.id,plane.id),false);assert.ok(g.canStand(plane,25000,25000));assert.equal(g.canStand(t,25000,25000),false);
 });
 test('transport can carry one trained troop and unload on land',()=>{
  const g=new GrandGame(7),c=g.city('w0'),p=g.spawn(c,'transport'),u=g.spawn(c,'infantry');u.x=p.x;u.y=p.y;
@@ -46,4 +46,15 @@ test('transport can carry one trained troop and unload on land',()=>{
 test('save/restore preserves orders, inventories, routes and state; bot makes legal turn',()=>{
  const g=new GrandGame(12);g.build('w0','farm');cycle(g);const s=g.snapshot();assert.deepEqual(GrandGame.restore(s).snapshot(),s);
  g.endTurn();botTurn(g);assert.equal(g.turn,'w');assert.ok(g.cities.some(c=>c.owner==='b'&&c.queue.length));
+});
+
+test('exploration is private, expands with scouts, and persists',()=>{
+ const g=new GrandGame(33),c=g.city('w0'),e=g.city('b0');
+ assert.ok(g.known('w',c.x,c.y));assert.ok(!g.known('w',e.x,e.y));
+ assert.ok(!g.known('b',c.x,c.y));assert.ok(!g.known('w',0,0));
+ const initial=g.explored.w.size,scout=g.spawn(c,'recon');
+ const x=scout.x+60,y=scout.y;assert.ok(g.move(scout.id,x,y));assert.ok(g.explored.w.size>initial);
+ assert.ok(g.known('w',x+180,y));assert.ok(!g.known('b',x+180,y));
+ assert.deepEqual(GrandGame.restore(g.snapshot()).snapshot(),g.snapshot());
+ assert.ok(g.cities.length>90);
 });
