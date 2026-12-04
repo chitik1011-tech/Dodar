@@ -73,3 +73,7 @@ Three original offline SVG sets — cats, capybaras and pixel characters — joi
 ## Meme chess variant (0.10)
 
 Open New game → Мем-шахматы for a separate offline variant with new movement rules. Cat combines rook and knight; capybara slides up to three diagonally or steps orthogonally; frog jumps exactly two squares in any direction; pixel moves like a knight or steps orthogonally. Kings and pawns have standard basic moves; no castling or en passant. Pawns promote to any new role. Check, checkmate, stalemate, threefold repetition and a 50-move draw are supported. Independent two-ply local bot (no rated Elo), same-device friend mode, time controls and optional piece rotation. Variant uses tap-to-move, drag-and-drop and its own history; classic Stockfish hints, analysis and PGN do not apply. Returning to classic chess ends the variant session.
+
+## Chaos chess (0.11)
+
+Replaces the earlier 8×8 meme variant with a 16×16 board. No pawns. Both armies draft the same 14 distinct types from a pool of 18, independently shuffle their positions in their own two home ranks, and keep two royal kings fixed at h1/i1 and h16/i16. No initial check; either king being checkmated ends the match. Both kings must be protected. The worker-based bot uses bounded two-ply search. The board has zoom and pan controls and the selected piece's movement description. Classic chess remains unchanged. This is a new, uncalibrated variant, not standard chess.
