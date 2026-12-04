@@ -1,3 +1,4 @@
+import {TEMPLATES,TREATIES} from './civil-diplomacy.mjs';
 import {RESEARCH,POLICIES,INDUSTRIES} from './civil-nation.mjs';
 import {GrandGame,SIZE,CHUNK,START,UNITS,BUILDINGS,TERRAIN,OTHER,botTurn} from './grand-game.mjs';
 import {GrandMap} from './grand-map.mjs';
@@ -7,8 +8,8 @@ const resources={food:'Еда',wood:'Дерево',ore:'Руда',goods:'Тов�
 const dist=(a,b)=>Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y));
 const SAVE='dodar-grand-v1';
 let g=new GrandGame(),mode='bot',tab='city',cityId='w0',unitId=null,action=null,point=null,view=null,busy=false,worker=null,token=0,message='';
-let guide=-1;
-const lessons=[['Страна и карта','Нажми «Домой», чтобы вернуться к столице. Перетаскивай карту и меняй масштаб. Серые земли ещё не открыты.'],['Строительство','Во вкладке «Города» выбери столицу и построй ферму и казарму.'],['Завершение хода','Нажимай «Конец хода», чтобы стройки завершились, а налоги пополнили бюджет.'],['Армия','После казармы завербуй новобранца. Учебный центр превращает его в пехоту или инженера.'],['Разведка','Построй аэродром и закажи разведывательный самолёт. Выбери его в армии, нажми «Движение» и отправь в неизвестную область.'],['Логистика','Станции и порты позволяют перевозить ресурсы между городами. Следи за запасами и балансом во вкладке «Экономика».']];
+let guide=-1,template='standard';
+const lessons=[['Страна и карта','Нажми «Домой», чтобы вернуться к столице. Перетаскивай карту и меняй масштаб. Серые земли ещё не открыты.'],['Строительство','Во вкладке «Города» выбери столицу и построй ферму и казарму.'],['Завершение хода','Нажимай «Конец хода», чтобы стройки завершились, а налоги пополнили бюджет.'],['Армия','После казармы завербуй новобранца. Учебный центр превращает его в пехоту или инженера.'],['Разведка','Построй аэродром и закажи разведывательный самолёт. Выбери его в армии, нажми «Движение» и отправь в неизвестную область.'],['Логистика','Станции и порты позволяют перевозить ресурсы между городами. Следи за запасами и балансом во вкладке «Экономика».'],['Дипломатия','Предложи перемирие или мир. После подписания можно торговать с другой державой.']];
 function guideRender(){const l=lessons[guide];$('gGuide').hidden=!l;if(l){$('gGuideStep').textContent='ОБУЧЕНИЕ '+(guide+1)+' / '+lessons.length;$('gGuideTitle').textContent=l[0];$('gGuideText').textContent=l[1];$('gGuideNext').textContent=guide===lessons.length-1?'Готово':'Далее';}}
 $('gGuideNext').onclick=()=>{guide++;guideRender();};$('gGuideClose').onclick=()=>{guide=-1;guideRender();};
 let saved=null;try{saved=JSON.parse(localStorage.getItem(SAVE)||'null');}catch{}
@@ -48,10 +49,13 @@ function cityPanel(p){
  for(const item of c.queue)q.append(el('div',(item.kind==='build'?BUILDINGS[item.type].name:UNITS[item.type].name)+' · '+item.left+' ход.','g-queue'));
  const buildings=group(p,'Строительство');
  for(const [k,d] of Object.entries(BUILDINGS))buildings.append(button(d.name,c.buildings[k]?'Построено':g.quoteBuild(k)+' ◉ · '+d.time+' ход.',()=>change(()=>g.build(c.id,k),'Строительство началось'),!can()||!g.canBuild(c.id,k),'build-'+k));
+ p.append(el('h3','Шаблон подготовки пехоты и инженеров'));const preset=el('select');preset.id='gTemplate';
+ for(const [k,d] of Object.entries(TEMPLATES)){const o=el('option',d.name+' · '+d.description);o.value=k;preset.append(o);}preset.value=template;preset.onchange=()=>{template=preset.value;render();};p.append(preset);
  const troops=group(p,'Вербовка и производство');
  for(const [k,d] of Object.entries(UNITS)){
   const r=d.training?g.units.find(u=>u.kind==='recruit'&&u.side===g.turn&&!u.training&&!u.carriedBy&&dist(u,c)<=3):null;
-  troops.append(button(d.name,g.quoteUnit(k)+' ◉ · '+d.time+' ход. · '+BUILDINGS[d.building].name+(d.training?' + новобранец':' · нужен резерв'),()=>change(()=>g.train(c.id,k,r?.id??null),'Заказ добавлен'),!can()||!g.canTrain(c.id,k,r?.id??null),'train-'+k));
+  const t=d.training?template:'standard';
+  troops.append(button(d.name,g.quoteUnit(k,t)+' ◉ · '+(d.time+(d.training?TEMPLATES[t].turns:0))+' ход. · '+BUILDINGS[d.building].name+(d.training?' + новобранец':' · нужен резерв'),()=>change(()=>g.train(c.id,k,r?.id??null,t),'Заказ добавлен'),!can()||!g.canTrain(c.id,k,r?.id??null,t),'train-'+k));
  }
 }
 function armyPanel(p){
@@ -61,10 +65,12 @@ function armyPanel(p){
  for(const u of own){const d=UNITS[u.kind];list.append(button(d.name+' #'+u.id,u.training?'Обучается':u.carriedBy?'На борту':u.hp+'/'+d.hp+' HP · '+(u.supplied===false?'без снабжения':'снабжение'),()=>focusUnit(u.id),false,'unit-'+u.id));}
  const u=g.unit(unitId);if(!u||u.side!==g.turn)return;
  const d=UNITS[u.kind];p.append(el('h3',d.name+' #'+u.id),el('p','Клетка '+u.x+', '+u.y+' · здоровье '+u.hp+'/'+d.hp+' · ход '+d.speed+' · содержание '+d.upkeep+' ◉'));
+ metric(p,'Шаблон',TEMPLATES[u.template].name);metric(p,'Готовность',u.readiness+'%');progress(p,u.readiness);metric(p,'Опыт',u.experience+'%');progress(p,u.experience);
  if(u.training||u.carriedBy)return;
  const row=el('div',null,'g-bar');p.append(row);
  const set=(a)=>{action=a;message='';render();};
- row.append(button('Движение',null,()=>set('move'),!can()||u.moved||['rail','sea'].includes(d.domain),'move'),button('Атака',null,()=>set('attack'),!can()||u.acted||!d.attack,'attack'),button('Занять город',null,()=>set('capture'),!can()||u.acted||d.domain!=='land'||u.kind==='recruit','capture'));
+ row.append(button('Движение',null,()=>set('move'),!can()||u.moved||['rail','sea'].includes(d.domain),'move'),button('Атака',null,()=>set('attack'),!can()||u.acted||!d.attack||g.diplomacy.status!=='war','attack'),button('Занять город',null,()=>set('capture'),!can()||u.acted||d.domain!=='land'||u.kind==='recruit','capture'));
+ row.append(button('Отдых',u.resting?'Восстанавливается':'Восстановление за ход',()=>change(()=>g.restUnit(u.id),'Отдых назначен'),!can()||u.moved||u.acted,'rest'));
  if(u.kind==='recon')row.append(button('Экспедиция',u.order?'Маршрут задан':'Выбрать дальнюю точку',()=>set('expedition'),!can(),'expedition'));
  if(u.kind==='engineer')row.append(button('Мост · 45 ◉',null,()=>set('bridge'),!can()||u.acted,'bridge'));
  if(u.kind==='transport'){row.append(button('Погрузить',null,()=>set('load'),!can()||u.acted,'load'),button('Высадить',null,()=>set('unload'),!can()||u.acted||!g.units.some(v=>v.carriedBy===u.id),'unload'));}
@@ -109,6 +115,24 @@ function nationPanel(p){
  for(const [k,d] of Object.entries(POLICIES))row.append(button(d.name,n.policy===k?'Действует':'20 полит. капитала · '+Math.round(d.tax*100)+'% налоги · '+Math.round(d.output*100)+'% выпуск',()=>change(()=>g.setPolicy(k),'Курс изменён'),!can()||n.policy===k||n.political<20,'policy-'+k));
  p.append(el('p','Политический капитал восстанавливается на 4 за ход. Стабильность зависит от курса и благополучия населения.'));
 }
+function diplomacyPanel(p){
+ const d=g.diplomacy,enemy=OTHER(g.turn);p.append(el('h2','Дипломатия · '+sideName(enemy)),el('p','Договоры действуют для обеих держав. В мирное время и при перемирии атаки и захват чужих городов запрещены.'));
+ metric(p,'Отношения',TREATIES[d.status]);if(d.status==='truce')metric(p,'До окончания',Math.max(0,d.until-g.round)+' раунд.');
+ const row=group(p,'Договоры','g-grid');
+ for(const k of ['truce','peace'])row.append(button(TREATIES[k],k==='truce'?'5 раундов · 10 полит. капитала':'Бессрочно · 10 полит. капитала',()=>change(()=>g.proposeTreaty(k),'Предложение отправлено'),!can()||!!d.proposal||d.status===k||d.status==='peace'||g.nations[g.turn].political<10,'treaty-'+k));
+ row.append(button('Объявить войну','25 полит. капитала · −8 стабильности',()=>change(()=>g.declareWar(),'Мир прекращён'),!can()||d.status!=='peace'||g.nations[g.turn].political<25,'declare-war'));
+ if(d.proposal){p.append(el('p',(d.proposal.from===g.turn?'Ожидает ответа: ':'Получено предложение: ')+TREATIES[d.proposal.kind]));if(d.proposal.from!==g.turn){const r=el('div',null,'g-bar');r.append(button('Принять',null,()=>change(()=>g.replyTreaty(true),'Договор подписан'),!can(),'treaty-accept'),button('Отклонить',null,()=>change(()=>g.replyTreaty(false),'Предложение отклонено'),!can(),'treaty-reject'));p.append(r);}}
+ p.append(el('h3','Межгосударственная торговля'));
+ if(d.trade){const t=d.trade;p.append(el('p',(t.from===g.turn?'Ожидает ответа: ':'Предложение: ')+t.amount+' '+resources[t.resource]+' за '+t.price+' ◉'));if(t.from!==g.turn){const r=el('div',null,'g-bar');r.append(button('Купить',null,()=>change(()=>g.answerTrade(true),'Сделка выполнена'),!can(),'trade-accept'),button('Отказаться',null,()=>change(()=>g.answerTrade(false),'Сделка отклонена'),!can(),'trade-reject'));p.append(r);}}
+ else if(d.status!=='war'){
+  const source=el('select'),resource=el('select'),amount=el('select');source.id='gTradeSource';resource.id='gTradeResource';amount.id='gTradeAmount';
+  for(const c of g.cities.filter(c=>c.owner===g.turn)){const o=el('option',c.name);o.value=c.id;source.append(o);}
+  for(const [k,v] of Object.entries(resources)){const o=el('option',v);o.value=k;resource.append(o);}
+  for(const n of [5,10,20,30]){const o=el('option',n+' ед. · '+n*3+' ◉');o.value=n;amount.append(o);}
+  const dest=g.city(enemy+'0');p.append(el('label','Город отправления'),source,el('label','Товар'),resource,el('label','Количество'),amount,button('Предложить продажу','Доставка в столицу другой державы',()=>change(()=>g.offerTrade(source.value,dest.id,resource.value,Number(amount.value)),'Сделка предложена'),!can()||!source.options.length||dest.owner!==enemy,'trade-offer'));
+ }else p.append(el('p','Торговля между державами доступна после подписания договора.'));
+ const log=group(p,'История отношений','g-list');for(const h of d.history.slice(-8).reverse())log.append(el('p','Раунд '+h.round+' · '+h.text));
+}
 function researchPanel(p){
  const n=g.nations[g.turn];p.append(el('h2','Исследования'),el('p','Одна программа исследований на державу. Новые технологии навсегда меняют экономику и снабжение.'));
  if(n.research){const d=RESEARCH[n.research.key];p.append(el('h3',d.name),el('p','Осталось '+n.research.left+' ход.'));progress(p,100*(d.turns-n.research.left)/d.turns);}
@@ -146,7 +170,7 @@ function render(){
  $('gStatus').textContent=g.winner?sideName(g.winner)+' победила':busy?'Бот управляет страной…':message||({move:'Нажми на клетку назначения.',expedition:'Выбери далёкую точку: разведчик будет лететь туда каждый ход.',attack:'Выбери вражескую фигуру.',capture:'Выбери город рядом с отрядом.',bridge:'Выбери соседнюю клетку реки или болота.',load:'Выбери свою фигуру рядом с самолётом.',unload:'Выбери свободную соседнюю клетку.'}[action]||'Выбери город или отряд. Карта: перетаскивание и масштаб.');
  for(const b of $('gTabs').children)b.classList.toggle('active',b.dataset.tab===tab);
  const n=g.nations[g.turn],cs=g.cities.filter(c=>c.owner===g.turn);$('gPolitical').textContent='◆ Политика '+n.political;$('gStability').textContent='Стаб. '+n.stability+'%';$('gManpower').textContent='Резерв '+cs.reduce((a,c)=>a+g.population(c.id).reserve,0);$('gFactories').textContent='Заводы '+cs.reduce((a,c)=>a+Object.keys(c.buildings).filter(k=>k==='factory'||Object.hasOwn(INDUSTRIES,k)).length,0);
- const p=$('gPanel');p.replaceChildren();({nation:nationPanel,research:researchPanel,industry:industryPanel,city:cityPanel,army:armyPanel,logistics:logisticsPanel,economy:economyPanel,population:populationPanel}[tab])(p);
+ const p=$('gPanel');p.replaceChildren();({nation:nationPanel,diplomacy:diplomacyPanel,research:researchPanel,industry:industryPanel,city:cityPanel,army:armyPanel,logistics:logisticsPanel,economy:economyPanel,population:populationPanel}[tab])(p);
  const t=point&&g.known(g.turn,point.x,point.y)?g.world.details(point.x,point.y):null;
  $('gTile').textContent=t?TERRAIN[t.type]+' · '+t.x+', '+t.y+' · высота '+t.elevation+' · '+(t.owner===g.turn?'Своя территория':g.visible(g.turn,t.x,t.y)?sideName(t.owner):'Владелец неизвестен')+' · '+(t.passable?'проходимо':'преграда')+(t.resource?' · '+resources[t.resource]:''):'Клетка не разведана';
  $('gLog').textContent=g.log.slice(-6).reverse().join('\n');view?.setSelection(point);
