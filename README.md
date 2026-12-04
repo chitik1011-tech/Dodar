@@ -77,3 +77,7 @@ Open New game → Мем-шахматы for a separate offline variant with new 
 ## Chaos chess (0.11)
 
 Replaces the earlier 8×8 meme variant with a 16×16 board. No pawns. Both armies draft the same 14 distinct types from a pool of 18, independently shuffle their positions in their own two home ranks, and keep two royal kings fixed at h1/i1 and h16/i16. No initial check; either king being checkmated ends the match. Both kings must be protected. The worker-based bot uses bounded two-ply search. The board has zoom and pan controls and the selected piece's movement description. Classic chess remains unchanged. This is a new, uncalibrated variant, not standard chess.
+
+## Chaos powers (0.12)
+
+Three filled ranks per side, empty outer ranks 1 and 16, 46 distinct nonroyal types drafted from 48 and mirrored across the center. Orthogonal king (+) starts on h2/h15; diagonal king (×) on i2/i15. Both move one square and are royal. Each side has a one-use remote enemy nonroyal removal and a one-use nonroyal teleport to an empty square or enemy nonroyal capture. Each spends a turn and must leave both own kings safe. Undo restores charges; legal power escapes prevent premature checkmate. The variant bot can use both powers. Classic mode is unaffected. New piece values and balance are provisional.

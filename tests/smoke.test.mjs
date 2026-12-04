@@ -188,11 +188,34 @@ test('offline play, Stockfish response, hint and full review', { timeout: 240000
     await page.locator('#memeRotate').check();
     await page.locator('#memeStart').click();
     assert.equal(await page.locator('#memeBoard .square').count(),256);
-    assert.equal(await page.locator('#memeBoard img.piece').count(),32);
-    for(const sq of ['h1','i1'])assert.equal(await page.locator('#memeBoard [data-square="'+sq+'"]').getAttribute('data-piece'),'wk');
-    for(const sq of ['h16','i16'])assert.equal(await page.locator('#memeBoard [data-square="'+sq+'"]').getAttribute('data-piece'),'bk');
+    assert.equal(await page.locator('#memeBoard img.piece').count(),96);
+    for(const [sq,p] of [['h2','wk'],['i2','wj'],['h15','bk'],['i15','bj']])assert.equal(await page.locator('#memeBoard [data-square="'+sq+'"]').getAttribute('data-piece'),p);
+    await page.waitForFunction(()=>[...document.querySelectorAll('#memeBoard img.piece')].every(i=>i.complete&&i.naturalWidth>0));
     const readBoard=()=>page.locator('#memeBoard .square').evaluateAll(cells=>cells.map(c=>c.dataset.piece||null));
     const starting=await readBoard();
+    for(let r=1;r<=3;r++)for(let c=0;c<16;c++)assert.equal(starting[r*16+c][1],starting[(15-r)*16+c][1]);
+    await page.locator('#powerKill').click();
+    assert.equal(await page.locator('#memeBoard [data-square="h15"]').evaluate(e=>e.classList.contains('power-target')),false);
+    assert.equal(await page.locator('#memeBoard [data-square="i15"]').evaluate(e=>e.classList.contains('power-target')),false);
+    const victim=page.locator('#memeBoard .power-target').first(),victimSquare=await victim.getAttribute('data-square');
+    await victim.click();
+    assert.equal(await page.locator('#memeBoard [data-square="'+victimSquare+'"]').getAttribute('data-piece'),'');
+    assert.match(await page.locator('#powersW').innerText(),/Удар 0/);
+    await page.locator('#memeUndo').click();
+    assert.deepEqual(await readBoard(),starting);
+    await page.locator('#powerTeleport').click();
+    await page.locator('#memeBoard [data-square="h2"]').click();
+    assert.equal(await page.locator('#memeBoard .power-target').count(),0);
+    const own=page.locator('#memeBoard [data-piece^="w"]:not([data-piece="wk"]):not([data-piece="wj"])').first();
+    const ownPiece=await own.getAttribute('data-piece');
+    await own.click();
+    const dest=page.locator('#memeBoard .power-target[data-piece=""]').first(),destSquare=await dest.getAttribute('data-square');
+    await dest.click();
+    assert.equal(await page.locator('#memeBoard [data-square="'+destSquare+'"]').getAttribute('data-piece'),ownPiece);
+    assert.match(await page.locator('#powersW').innerText(),/Прыжок 0/);
+    await page.locator('#memeUndo').click();
+    assert.deepEqual(await readBoard(),starting);
+
     const choose=()=>page.evaluate(async()=>{
       const {legalMoves,square}=await import('./meme-game.mjs');
       const b=[...document.querySelectorAll('#memeBoard .square')].map(c=>c.dataset.piece||null);
