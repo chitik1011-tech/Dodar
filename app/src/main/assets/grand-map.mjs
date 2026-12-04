@@ -4,7 +4,7 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export class GrandMap{
  constructor(canvas,game,select){
   this.canvas=canvas;this.g=game;this.select=select;this.ctx=canvas.getContext('2d',{alpha:false});
-  this.cx=game.city('w0').x;this.cy=game.city('w0').y;this.scale=5;this.pointers=new Map();this.frame=0;
+  this.cx=game.city('w0').x;this.cy=game.city('w0').y;this.scale=5;this.mode='political';this.mini=document.getElementById('gMini');this.mini?.addEventListener('pointerup',e=>{const r=this.mini.getBoundingClientRect();this.focus(Math.round((e.clientX-r.left)/r.width*SIZE),Math.round((e.clientY-r.top)/r.height*SIZE));});this.pointers=new Map();this.frame=0;
   this.resize=new ResizeObserver(()=>this.fit());this.resize.observe(canvas);
   canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);this.pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY});if(this.pointers.size>1)this.gesture=true;});
   canvas.addEventListener('pointermove',e=>{
@@ -34,6 +34,8 @@ export class GrandMap{
  zoom(f){this.scale=clamp(this.scale*f,this.min(),22);this.limit();this.draw();}
  focus(x,y,scale=null){this.cx=x;this.cy=y;if(scale!==null)this.scale=clamp(scale,this.min(),22);this.draw();}
  overview(){this.focus(SIZE/2,SIZE/2,this.min());}
+ setMode(mode){this.mode=mode;this.draw();}
+ miniPaint(){if(!this.mini)return;const m=this.mini.getContext('2d'),w=this.mini.width,h=this.mini.height;m.fillStyle='#182a30';m.fillRect(0,0,w,h);const n=Math.ceil(SIZE/CHUNK);m.fillStyle='#7e8d70';for(const k of this.g.explored[this.g.turn]){m.fillRect(k%n*CHUNK/SIZE*w,Math.floor(k/n)*CHUNK/SIZE*h,Math.max(1,CHUNK/SIZE*w),Math.max(1,CHUNK/SIZE*h));}m.fillStyle='#e7c98b';for(const c of this.g.cities.filter(c=>c.owner===this.g.turn))m.fillRect(c.x/SIZE*w-1,c.y/SIZE*h-1,3,3);m.strokeStyle='#eee4c6';m.strokeRect(this.cx/SIZE*w-Math.max(2,this.w/this.scale/SIZE*w)/2,this.cy/SIZE*h-Math.max(2,this.h/this.scale/SIZE*h)/2,Math.max(2,this.w/this.scale/SIZE*w),Math.max(2,this.h/this.scale/SIZE*h));}
  setGame(g){this.g=g;this.draw();}
  setSelection(s){this.selection=s;this.draw();}
  point(x,y){return [(x-this.cx)*this.scale+this.w/2,(y-this.cy)*this.scale+this.h/2];}
@@ -50,7 +52,11 @@ export class GrandMap{
    if(!this.g.known(this.g.turn,x,y)){c.fillStyle='#19282d';c.fillRect(Math.floor(a),Math.floor(b),Math.ceil(n)+1,Math.ceil(n)+1);continue;}
    const t=this.terrain(x,y);
    c.fillStyle=colors[t];c.fillRect(Math.floor(a),Math.floor(b),Math.ceil(n)+1,Math.ceil(n)+1);
-   if(s>=.12){const owner=this.g.world.territory.owner(x,y,t);if(owner===this.g.turn||owner&&this.g.visible(this.g.turn,x,y)){c.fillStyle=owner==='w'?'#d9b36735':'#6899d535';c.fillRect(a,b,n,n);}}
+   if(s>=.12&&this.mode!=='terrain'){
+    const region=this.g.world.territory.region(x,y,t),owner=region?.owner;
+    if(this.mode==='political'&&(owner===this.g.turn||owner&&this.g.visible(this.g.turn,x,y))){c.fillStyle=owner==='w'?'#c9b36b70':'#668ecf70';c.fillRect(a,b,n,n);}
+    if(this.mode==='supply'&&owner===this.g.turn){const radius=(region.buildings.depot?70:35)*(this.g.nations[owner].tech.includes('logistics')?1.5:1);const good=Math.max(Math.abs(region.x-x),Math.abs(region.y-y))<=radius&&region.stock.goods>0;c.fillStyle=good?'#90cf8070':'#b77a4270';c.fillRect(a,b,n,n);}
+   }
    if(s>=7){
     const shade=(x*17+y*31)%7;c.fillStyle=shade<3?'#00000012':'#ffffff10';c.fillRect(a,b,s,s);
     if(t==='forest'||t==='dense'){c.fillStyle='#244b37';c.beginPath();c.moveTo(a+s*.5,b+s*.1);c.lineTo(a+s*.85,b+s*.85);c.lineTo(a+s*.15,b+s*.85);c.fill();}
@@ -62,6 +68,7 @@ export class GrandMap{
   }
   // At world scale show discovered chunks even when the terrain sampling skips them.
   if(s<.12){const count=Math.ceil(SIZE/CHUNK);for(const k of this.g.explored[this.g.turn]){const x=k%count*CHUNK,y=Math.floor(k/count)*CHUNK,[a,b]=this.point(x,y);c.fillStyle='#829174';c.fillRect(a,b,Math.max(1,s*CHUNK),Math.max(1,s*CHUNK));}}
+  this.miniPaint();
   // Routes are conceptual links, not a physical railway network.
   for(const r of this.g.routes){if(this.g.unit(r.unit)?.side!==this.g.turn)continue;const a=this.g.city(r.from),b=this.g.city(r.to);if(!a||!b)continue;const [x,y]=this.point(a.x+.5,a.y+.5),[u,v]=this.point(b.x+.5,b.y+.5);c.strokeStyle=this.g.unit(r.unit)?.kind==='ship'?'#9ae0f8':'#e7d4a0';c.lineWidth=2;c.setLineDash([6,4]);c.beginPath();c.moveTo(x,y);c.lineTo(u,v);c.stroke();c.setLineDash([]);}
   for(const a of this.g.cities){

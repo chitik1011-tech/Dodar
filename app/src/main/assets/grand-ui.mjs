@@ -1,8 +1,9 @@
+import {RESEARCH,POLICIES,INDUSTRIES} from './civil-nation.mjs';
 import {GrandGame,SIZE,CHUNK,START,UNITS,BUILDINGS,TERRAIN,OTHER,botTurn} from './grand-game.mjs';
 import {GrandMap} from './grand-map.mjs';
 const $=id=>document.getElementById(id);
 const sideName=s=>s==='w'?'Аврора':s==='b'?'Нова':'Нейтральный';
-const resources={food:'Еда',wood:'Дерево',ore:'Руда',goods:'Товары'};
+const resources={food:'Еда',wood:'Дерево',ore:'Руда',goods:'Товары',energy:'Энергия',steel:'Сталь'};
 const dist=(a,b)=>Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y));
 const SAVE='dodar-grand-v1';
 let g=new GrandGame(),mode='bot',tab='city',cityId='w0',unitId=null,action=null,point=null,view=null,busy=false,worker=null,token=0,message='';
@@ -95,6 +96,37 @@ function populationPanel(p){
  p.append(el('h2','Население'),el('p','Вербовка резервирует людей, а мобилизация снижает производство.'));
  for(const c of g.cities.filter(c=>c.owner===g.turn)){const a=g.population(c.id);p.append(el('h3',c.name),el('p','Всего '+c.pop+' · дети '+a.children+' · пожилые '+a.elderly+' · трудоспособные '+a.adult+' · работники '+a.workers+' · мобилизовано '+a.mobilized+' · резерв '+a.reserve+' · благополучие '+c.demography.wellbeing+'%'));}
 }
+function metric(p,k,v){const r=el('div',null,'g-metric');r.append(el('span',k),el('b',String(v)));p.append(r);}
+function progress(p,percent){const bar=el('div',null,'g-progress'),fill=el('i');fill.style.width=Math.max(0,Math.min(100,percent))+'%';bar.append(fill);p.append(bar);}
+function nationPanel(p){
+ const n=g.nations[g.turn],cs=g.cities.filter(c=>c.owner===g.turn),pop=cs.reduce((v,c)=>v+c.pop,0),reserve=cs.reduce((v,c)=>v+g.population(c.id).reserve,0);
+ p.append(el('h2','Государство · '+sideName(g.turn)));
+ metric(p,'Политический капитал',n.political+' / 100');progress(p,n.political);
+ metric(p,'Стабильность',n.stability+'%');progress(p,n.stability);
+ metric(p,'Население',pop);metric(p,'Резерв',reserve);metric(p,'Города',cs.length);
+ metric(p,'Государственный долг',g.finance.debt[g.turn]+' ◉');
+ const row=group(p,'Экономический курс');
+ for(const [k,d] of Object.entries(POLICIES))row.append(button(d.name,n.policy===k?'Действует':'20 полит. капитала · '+Math.round(d.tax*100)+'% налоги · '+Math.round(d.output*100)+'% выпуск',()=>change(()=>g.setPolicy(k),'Курс изменён'),!can()||n.policy===k||n.political<20,'policy-'+k));
+ p.append(el('p','Политический капитал восстанавливается на 4 за ход. Стабильность зависит от курса и благополучия населения.'));
+}
+function researchPanel(p){
+ const n=g.nations[g.turn];p.append(el('h2','Исследования'),el('p','Одна программа исследований на державу. Новые технологии навсегда меняют экономику и снабжение.'));
+ if(n.research){const d=RESEARCH[n.research.key];p.append(el('h3',d.name),el('p','Осталось '+n.research.left+' ход.'));progress(p,100*(d.turns-n.research.left)/d.turns);}
+ const row=group(p,'Технологии');
+ for(const [k,d] of Object.entries(RESEARCH)){const done=n.tech.includes(k),pending=n.research?.key===k,locked=d.requires&&!n.tech.includes(d.requires);row.append(button(d.name,done?'Изучено':pending?'Исследуется':(locked?'Требуется: '+RESEARCH[d.requires].name+' · ':'')+d.cost+' ◉ · '+d.turns+' ход. · '+d.desc,()=>change(()=>g.startResearch(k),'Исследование начато'),!can()||done||!!n.research||locked||g.money[g.turn]<d.cost,'research-'+k));}
+}
+function industryPanel(p){
+ p.append(el('h2','Промышленность'),el('p','Производственные предприятия потребляют сырьё и энергию. Выпуск зависит от рабочих и износа.'));
+ for(const c of g.cities.filter(c=>c.owner===g.turn)){
+  p.append(el('h3',c.name));stocks(p,c);
+  const row=el('div',null,'g-grid');p.append(row);
+  for(const [k,d] of Object.entries(INDUSTRIES)){
+   const a=c.industry[k],desc=Object.entries(d.input).map(([r,v])=>v+' '+resources[r]).join(' + ')+' → '+Object.entries(d.output).map(([r,v])=>v+' '+resources[r]).join(' + ');
+   if(c.buildings[k])row.append(button(d.name,(a?.reason||'Ожидает первый ход')+' · выпуск '+(a?.output||0)+' · износ '+(a?.wear||0)+'% · ремонт 35 ◉',()=>change(()=>g.repairIndustry(c.id,k),'Предприятие обслужено'),!can()||!a?.wear||g.money[g.turn]<35,'repair-'+c.id+'-'+k));
+   else row.append(button(d.name,g.quoteBuild(k)+' ◉ · '+d.time+' ход. · '+desc,()=>change(()=>g.build(c.id,k),'Строительство началось'),!can()||!g.canBuild(c.id,k),'industry-'+c.id+'-'+k));
+  }
+ }
+}
 function economyPanel(p){
  p.append(el('h2','Экономика'),el('p','Налоги зависят от населения и конъюнктуры. Цены меняются после каждого раунда; заводам нужны руда и дерево, населению — еда, войскам — товары.'));
  const rate=g.finance.tax[g.turn];p.append(el('p','Государственный долг: '+g.finance.debt[g.turn]+' ◉ · ставка налога '+rate+'%'));const tax=group(p,'Налоговая ставка','g-bar');for(const n of [10,20,30])tax.append(button(n+'%',null,()=>change(()=>g.setTax(n),'Ставка изменена'),!can()||rate===n,'tax-'+n));
@@ -103,7 +135,7 @@ function economyPanel(p){
   p.append(el('h3',c.name));stocks(p,c);
   const r=el('div',null,'g-grid');p.append(r);for(const [k,n] of Object.entries(resources)){r.append(button('Продать '+n.toLowerCase(),'10 ед.',()=>change(()=>g.marketSell(c.id,k,10),'Ресурсы проданы'),!can()||c.stock[k]<10,'sell-'+c.id+'-'+k));r.append(button('Купить '+n.toLowerCase(),'10 ед.',()=>change(()=>g.marketBuy(c.id,k,10),'Ресурсы куплены'),!can()||c.stock[k]+10>(c.buildings.depot?350:140),'buy-'+c.id+'-'+k));}
  }
- const ledger=group(p,'Последние операции','g-list');for(const e of g.finance.ledger[g.turn].slice(-12).reverse())ledger.append(el('p','Ход '+e.round+' · '+({construction:'Строительство',recruitment:'Вербовка',tax:'Налоги',upkeep:'Содержание',trade:'Торговля',interest:'Проценты',repayment:'Погашение'})[e.kind]+' · '+(e.amount>=0?'+':'')+e.amount+' ◉'));
+ const ledger=group(p,'Последние операции','g-list');for(const e of g.finance.ledger[g.turn].slice(-12).reverse())ledger.append(el('p','Ход '+e.round+' · '+({construction:'Строительство',recruitment:'Вербовка',tax:'Налоги',upkeep:'Содержание',trade:'Торговля',interest:'Проценты',repayment:'Погашение',research:'Исследования',repair:'Ремонт'})[e.kind]+' · '+(e.amount>=0?'+':'')+e.amount+' ◉'));
 }
 function render(){
  $('gFaction').textContent=sideName(g.turn);$('gMoney').textContent=g.money[g.turn]+' ◉';$('gRound').textContent=g.round;
@@ -113,7 +145,8 @@ function render(){
  $('gEnd').disabled=!can();
  $('gStatus').textContent=g.winner?sideName(g.winner)+' победила':busy?'Бот управляет страной…':message||({move:'Нажми на клетку назначения.',expedition:'Выбери далёкую точку: разведчик будет лететь туда каждый ход.',attack:'Выбери вражескую фигуру.',capture:'Выбери город рядом с отрядом.',bridge:'Выбери соседнюю клетку реки или болота.',load:'Выбери свою фигуру рядом с самолётом.',unload:'Выбери свободную соседнюю клетку.'}[action]||'Выбери город или отряд. Карта: перетаскивание и масштаб.');
  for(const b of $('gTabs').children)b.classList.toggle('active',b.dataset.tab===tab);
- const p=$('gPanel');p.replaceChildren();({city:cityPanel,army:armyPanel,logistics:logisticsPanel,economy:economyPanel,population:populationPanel}[tab])(p);
+ const n=g.nations[g.turn],cs=g.cities.filter(c=>c.owner===g.turn);$('gPolitical').textContent='◆ Политика '+n.political;$('gStability').textContent='Стаб. '+n.stability+'%';$('gManpower').textContent='Резерв '+cs.reduce((a,c)=>a+g.population(c.id).reserve,0);$('gFactories').textContent='Заводы '+cs.reduce((a,c)=>a+Object.keys(c.buildings).filter(k=>k==='factory'||Object.hasOwn(INDUSTRIES,k)).length,0);
+ const p=$('gPanel');p.replaceChildren();({nation:nationPanel,research:researchPanel,industry:industryPanel,city:cityPanel,army:armyPanel,logistics:logisticsPanel,economy:economyPanel,population:populationPanel}[tab])(p);
  const t=point&&g.known(g.turn,point.x,point.y)?g.world.details(point.x,point.y):null;
  $('gTile').textContent=t?TERRAIN[t.type]+' · '+t.x+', '+t.y+' · высота '+t.elevation+' · '+(t.owner===g.turn?'Своя территория':g.visible(g.turn,t.x,t.y)?sideName(t.owner):'Владелец неизвестен')+' · '+(t.passable?'проходимо':'преграда')+(t.resource?' · '+resources[t.resource]:''):'Клетка не разведана';
  $('gLog').textContent=g.log.slice(-6).reverse().join('\n');view?.setSelection(point);
@@ -150,5 +183,6 @@ $('gContinue').onclick=()=>{if(!saved?.state)return;stop();mode=saved.mode;g=Gra
 $('gNew').onclick=()=>{persist();stop();saved={mode,state:g.snapshot()};$('gContinue').hidden=false;$('gPlay').hidden=true;$('gSetup').hidden=false;};
 $('gEnd').onclick=()=>{if(!can())return;g.endTurn();unitId=null;action=null;cityId=g.turn+'0';message='';persist();if(mode==='bot'&&g.turn==='b')runBot();else{point=g.city(cityId);view.focus(point.x,point.y,5);render();}};
 $('gTabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(b){tab=b.dataset.tab;action=null;render();}};
+document.querySelector('.g-mapmodes').onclick=e=>{const b=e.target.closest('[data-mapmode]');if(!b)return;for(const x of b.parentElement.children)x.classList.toggle('active',x===b);view?.setMode(b.dataset.mapmode);};
 $('gZoomIn').onclick=()=>view?.zoom(1.5);$('gZoomOut').onclick=()=>view?.zoom(1/1.5);$('gOverview').onclick=()=>view?.overview();$('gCapital').onclick=()=>focusCity(g.turn+'0');
 window.dodarBack=()=>{if(view)persist();stop();location.href='./index.html';};window.addEventListener('pagehide',()=>{if(view)persist();stop();view?.dispose();});
