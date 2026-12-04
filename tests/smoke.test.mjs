@@ -310,6 +310,13 @@ test('offline play, Stockfish response, hint and full review', { timeout: 360000
     await page.locator('#gTabs [data-tab="logistics"]').click();
     assert.match(await page.locator('#gPanel').innerText(),/Маршруты/);
     await page.locator('#gTabs [data-tab="city"]').click();
+    await page.locator('#gTabs [data-tab="diplomacy"]').click();
+    await page.locator('#gPanel [data-action="treaty-truce"]').click();
+    assert.match(await page.locator('#gPanel').innerText(),/Ожидает ответа/);
+    await page.locator('#gEnd').click();
+    await page.locator('#gPanel [data-action="treaty-accept"]').click();
+    assert.match(await page.locator('#gPanel').innerText(),/Договор подписан/);
+    await page.locator('#gEnd').click();
     await page.locator('#gTabs [data-tab="nation"]').click();
     await page.locator('#gPanel [data-action="policy-civil"]').click();
     assert.match(await page.locator('#gPanel').innerText(),/Действует/);
