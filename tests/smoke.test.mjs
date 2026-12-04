@@ -181,6 +181,28 @@ test('offline play, Stockfish response, hint and full review', { timeout: 240000
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
     await page.setViewportSize({width:393,height:873});
     await page.screenshot({path:'/tmp/dodar-game.png'});
+    await page.locator('#openBotsBtn').click();
+    await page.locator('#memeEntry').click();
+    await page.waitForURL('**/meme.html');
+    await page.locator('#memeOpponent [data-mode="friend"]').click();
+    await page.locator('#memeRotate').check();
+    await page.locator('#memeStart').click();
+    assert.equal(await page.locator('#memeBoard .square').count(),64);
+    assert.equal(await page.locator('#memeBoard img.piece').count(),32);
+    // Frog c1 leaps to c3 through its own pawn on c2.
+    await page.locator('#memeBoard [data-square="c1"]').click();
+    assert.ok(await page.locator('#memeBoard [data-square="c3"]').evaluate(e=>e.classList.contains('possible')));
+    await page.locator('#memeBoard [data-square="c3"]').click();
+    assert.equal(await page.locator('#memeBoard [data-square="c3"]').getAttribute('data-piece'),'wf');
+    assert.match(await page.locator('#memeStatus').innerText(),/Чёрные/);
+    await page.locator('#memeUndo').click();
+    assert.equal(await page.locator('#memeBoard [data-square="c1"]').getAttribute('data-piece'),'wf');
+    await page.locator('#memeReset').click();
+    await page.locator('#memeOpponent [data-mode="bot"]').click();
+    await page.locator('#memeStart').click();
+    await page.locator('#memeBoard [data-square="c1"]').click();
+    await page.locator('#memeBoard [data-square="c3"]').click();
+    await page.waitForFunction(()=>document.querySelector('#memeStatus').textContent.includes('Белые'),null,{timeout:15000});
     assert.deepEqual(pageErrors,[]);
   } finally {
     if(browser) await browser.close();
