@@ -36,13 +36,13 @@ const key=(x,y)=>y*SIZE+x;
 const valid=(x,y)=>Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<SIZE&&y<SIZE;
 const sites=[
  ['capital','Аврора',128,512],['city','Сосновск',180,478],['city','Каменск',218,550],
- ['city','Речной',300,512],['port','Западная гавань',447,512],['city','Северный',340,335],['city','Южный',340,695]
+ ['city','Речной',300,512],['port','Западная гавань',447,512],['city','Северный',340,335],['city','Южный',340,695],['port','Северная бухта',447,335],['port','Южная бухта',447,695]
 ];
 export function createCities(){
  const out=[];
  for(const side of ['w','b'])for(let i=0;i<sites.length;i++){
   const [kind,name,x,y]=sites[i];
-  out.push({id:side+i,kind,name:side==='w'?name:['Нова','Берёзов','Горный','Озёрный','Восточная гавань','Полярный','Степной'][i],
+  out.push({id:side+i,kind,name:side==='w'?name:['Нова','Берёзов','Горный','Озёрный','Восточная гавань','Полярный','Степной','Северный порт','Южный порт'][i],
    x:side==='w'?x:SIZE-1-x,y,owner:i<3?side:null,home:side,pop:i===0?180:kind==='port'?65:85,
    buildings:{},queue:[],stock:{food: i<3?45:12,wood:i<3?35:8,ore:i<3?25:5,goods:i<3?20:3},hp:100});
  }
@@ -141,7 +141,7 @@ export class GrandGame{
  }
  bridge(id,x,y){
   const u=this.unit(id);
-  if(!u||u.side!==this.turn||u.kind!=='engineer'||u.acted||!valid(x,y)||dist(u,{x,y})>1||this.world.terrain(x,y)!=='swamp'||this.money[this.turn]<45)return false;
+  if(this.winner||!u||u.side!==this.turn||u.kind!=='engineer'||u.acted||!valid(x,y)||dist(u,{x,y})>1||this.world.terrain(x,y)!=='swamp'||this.money[this.turn]<45)return false;
   this.money[this.turn]-=45;this.world.bridges.add(key(x,y));u.acted=true;return true;
  }
  attack(id,target){
@@ -153,13 +153,14 @@ export class GrandGame{
  }
  capture(id,cityId){
   const u=this.unit(id),c=this.city(cityId);
-  if(!u||!c||u.side!==this.turn||u.acted||u.training||UNITS[u.kind].domain!=='land'||u.kind==='recruit'||c.owner===u.side||dist(u,c)>2||this.units.some(v=>v.side===OTHER(u.side)&&UNITS[v.kind].domain==='land'&&dist(v,c)<=3))return false;
-  c.owner=u.side;c.queue=[];u.acted=true;this.routes=this.routes.filter(r=>r.from!==c.id&&r.to!==c.id);this.note('Занят город '+c.name);
+  if(this.winner||!u||!c||u.side!==this.turn||u.acted||u.training||UNITS[u.kind].domain!=='land'||u.kind==='recruit'||c.owner===u.side||dist(u,c)>2||this.units.some(v=>v.side===OTHER(u.side)&&UNITS[v.kind].domain==='land'&&dist(v,c)<=3))return false;
+  for(const q of c.queue)if(q.recruitId!==null&&q.recruitId!==undefined){const trainee=this.unit(q.recruitId);if(trainee)trainee.training=false;}
+  c.owner=u.side;c.queue=[];u.acted=true;for(const r of this.routes.filter(r=>r.from===c.id||r.to===c.id)){const v=this.unit(r.unit);if(v)v.route=null;}this.routes=this.routes.filter(r=>r.from!==c.id&&r.to!==c.id);this.note('Занят город '+c.name);
   if(c.kind==='capital'&&c.home!==u.side)this.winner=u.side;return true;
  }
  route(id,from,to,resource='goods'){
   const u=this.unit(id),a=this.validCity(from),b=this.validCity(to),d=u&&UNITS[u.kind];
-  if(!u||u.side!==this.turn||!a||!b||a===b||!['food','wood','ore','goods'].includes(resource)||!d.capacity||u.route!==null)return false;
+  if(this.winner||!u||u.side!==this.turn||!a||!b||a===b||!['food','wood','ore','goods'].includes(resource)||!d.capacity||u.route!==null)return false;
   const sea=d.domain==='sea',facility=sea?'port':'station';
   if(!a.buildings[facility]||!b.buildings[facility]||u.x!==a.x||u.y!==a.y||(!sea&&a.home!==b.home))return false;
   const r={id:this.id++,unit:u.id,from,to,resource,left:0,cargo:0};
@@ -170,7 +171,7 @@ export class GrandGame{
   this.routes=this.routes.filter(r=>r.id!==u.route);u.route=null;return true;
  }
  marketSell(id,resource,amount=10){
-  const c=this.validCity(id);if(!c||!['food','wood','ore','goods'].includes(resource)||!Number.isInteger(amount)||amount<1||amount>50||c.stock[resource]<amount)return false;
+  const c=this.validCity(id);if(this.winner||!c||!['food','wood','ore','goods'].includes(resource)||!Number.isInteger(amount)||amount<1||amount>50||c.stock[resource]<amount)return false;
   const p=resource==='food'?this.market.food:resource==='goods'?this.market.goods:Math.round((this.market.build+this.market.goods)/2);
   c.stock[resource]-=amount;this.money[this.turn]+=Math.floor(amount*p/100*2);return true;
  }
@@ -208,7 +209,7 @@ export class GrandGame{
    if(c&&u.supplied)c.stock.goods-=d.supply;
    u.moved=false;u.acted=false;
   }
-  this.money[side]=Math.max(0,this.money[side]+revenue-expenses);this.last[side]={revenue,expenses,production};
+  const balance=this.money[side]+revenue-expenses;this.money[side]=Math.max(0,balance);if(balance<0)for(const u of this.units.filter(u=>u.side===side&&UNITS[u.kind].supply>0))u.supplied=false;this.last[side]={revenue,expenses,production,deficit:Math.max(0,-balance)};
   this.turn=OTHER(side);if(this.turn==='w'){
    this.round++;
    this.market={build:80+Math.floor(hash(this.round,1,this.seed)*46),food:75+Math.floor(hash(this.round,2,this.seed)*61),goods:85+Math.floor(hash(this.round,3,this.seed)*41)};
