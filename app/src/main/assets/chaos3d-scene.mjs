@@ -6,7 +6,7 @@ const GAP=4.8,HALF=(SIZE-1)/2;
 const world=i=>{const {x,z,y}=coord(i);return new T.Vector3(x-HALF,y*GAP,z-HALF);};
 export class ChaosScene{
  constructor(host,onPick){
-  this.host=host;this.onPick=onPick;this.level=1;this.az=.64;this.el=.89;this.distance=29;this.objects=[];this.tex=new Map();this.frame=0;this.anim=null;
+  this.host=host;this.onPick=onPick;this.level=1;this.az=.64;this.el=.89;this.distance=35;this.objects=[];this.tex=new Map();this.frame=0;this.anim=null;
   this.renderer=new T.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});
   this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.8));
   this.renderer.setClearColor(0x171b23);this.renderer.outputColorSpace=T.SRGBColorSpace;
@@ -44,7 +44,7 @@ export class ChaosScene{
   this.fit();this.cameraUpdate();
  }
  fit(){const w=this.host.clientWidth,h=this.host.clientHeight;if(!w||!h)return;this.renderer.setSize(w,h,false);this.camera.aspect=w/h;this.camera.updateProjectionMatrix();this.draw();}
- cameraUpdate(){const target=new T.Vector3(0,this.level*GAP,0);this.camera.position.set(Math.sin(this.az)*Math.cos(this.el)*this.distance,target.y+Math.sin(this.el)*this.distance,Math.cos(this.az)*Math.cos(this.el)*this.distance);this.camera.lookAt(target);this.draw();}
+ cameraUpdate(){const target=new T.Vector3(0,this.level*GAP,0);this.camera.position.set(Math.sin(this.az)*Math.cos(this.el)*this.distance,target.y+Math.sin(this.el)*this.distance,Math.cos(this.az)*Math.cos(this.el)*this.distance);this.camera.lookAt(target);this.camera.updateMatrixWorld();this.draw();}
  zoom(f){this.distance=Math.min(48,Math.max(14,this.distance*f));this.cameraUpdate();}
  orbit(v){this.az+=v;this.cameraUpdate();}
  top(){this.el=1.48;this.az=0;this.cameraUpdate();}
