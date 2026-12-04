@@ -1,10 +1,10 @@
 import {SIZE,CHUNK,UNITS,TERRAIN} from './grand-game.mjs';
-const colors={plain:'#9da96d',forest:'#476d4e',hill:'#ae9b72',rock:'#797c7b',swamp:'#647d73',water:'#426d8d',coast:'#c5b88c'};
+const colors={plain:'#9da96d',forest:'#476d4e',hill:'#ae9b72',rock:'#797c7b',swamp:'#647d73',water:'#426d8d',coast:'#c5b88c',dense:'#315641',desert:'#cbb285',lake:'#426d8d',field:'#b2b47b',urban:'#9b9990'};
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export class GrandMap{
  constructor(canvas,game,select){
   this.canvas=canvas;this.g=game;this.select=select;this.ctx=canvas.getContext('2d',{alpha:false});
-  this.cx=game.city('w0').x;this.cy=game.city('w0').y;this.scale=5;this.pointers=new Map();this.frame=0;this.cache=new Map();
+  this.cx=game.city('w0').x;this.cy=game.city('w0').y;this.scale=5;this.pointers=new Map();this.frame=0;
   this.resize=new ResizeObserver(()=>this.fit());this.resize.observe(canvas);
   canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);this.pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY});if(this.pointers.size>1)this.gesture=true;});
   canvas.addEventListener('pointermove',e=>{
@@ -34,11 +34,11 @@ export class GrandMap{
  zoom(f){this.scale=clamp(this.scale*f,this.min(),22);this.limit();this.draw();}
  focus(x,y,scale=null){this.cx=x;this.cy=y;if(scale!==null)this.scale=clamp(scale,this.min(),22);this.draw();}
  overview(){this.focus(SIZE/2,SIZE/2,this.min());}
- setGame(g){this.g=g;this.cache.clear();this.draw();}
+ setGame(g){this.g=g;this.draw();}
  setSelection(s){this.selection=s;this.draw();}
  point(x,y){return [(x-this.cx)*this.scale+this.w/2,(y-this.cy)*this.scale+this.h/2];}
  draw(){if(!this.frame)this.frame=requestAnimationFrame(()=>{this.frame=0;this.paint();});}
- terrain(x,y){const k=y*SIZE+x;if(this.g.world.bridges.has(k))return 'coast';if(!this.cache.has(k)){if(this.cache.size>100000)this.cache.clear();this.cache.set(k,this.g.world.terrain(x,y));}return this.cache.get(k);}
+ terrain(x,y){return this.g.world.terrain(x,y);}
  paint(){
   if(!this.w||!this.h)return;
   const c=this.ctx,s=this.scale,w=this.w,h=this.h; c.setTransform(this.dpr,0,0,this.dpr,0,0);
@@ -50,11 +50,12 @@ export class GrandMap{
    if(!this.g.known(this.g.turn,x,y)){c.fillStyle='#19282d';c.fillRect(Math.floor(a),Math.floor(b),Math.ceil(n)+1,Math.ceil(n)+1);continue;}
    const t=this.terrain(x,y);
    c.fillStyle=colors[t];c.fillRect(Math.floor(a),Math.floor(b),Math.ceil(n)+1,Math.ceil(n)+1);
+   if(s>=.12){const owner=this.g.world.territory.owner(x,y,t);if(owner===this.g.turn||owner&&this.g.visible(this.g.turn,x,y)){c.fillStyle=owner==='w'?'#d9b36735':'#6899d535';c.fillRect(a,b,n,n);}}
    if(s>=7){
     const shade=(x*17+y*31)%7;c.fillStyle=shade<3?'#00000012':'#ffffff10';c.fillRect(a,b,s,s);
-    if(t==='forest'){c.fillStyle='#244b37';c.beginPath();c.moveTo(a+s*.5,b+s*.1);c.lineTo(a+s*.85,b+s*.85);c.lineTo(a+s*.15,b+s*.85);c.fill();}
+    if(t==='forest'||t==='dense'){c.fillStyle='#244b37';c.beginPath();c.moveTo(a+s*.5,b+s*.1);c.lineTo(a+s*.85,b+s*.85);c.lineTo(a+s*.15,b+s*.85);c.fill();}
     else if(t==='rock'||t==='hill'){c.strokeStyle='#e2daca77';c.lineWidth=.8;c.beginPath();c.moveTo(a+s*.1,b+s*.8);c.lineTo(a+s*.55,b+s*.2);c.lineTo(a+s*.9,b+s*.8);c.stroke();}
-    else if(t==='water'||t==='swamp'){c.strokeStyle='#b7d5e43b';c.beginPath();c.moveTo(a+1,b+s*.55);c.lineTo(a+s-1,b+s*.55);c.stroke();}
+    else if(t==='water'||t==='lake'||t==='swamp'){c.strokeStyle='#b7d5e43b';c.beginPath();c.moveTo(a+1,b+s*.55);c.lineTo(a+s-1,b+s*.55);c.stroke();}
     if(this.g.world.bridges.has(y*SIZE+x)){c.fillStyle='#a47642';c.fillRect(a,b+s*.25,s,s*.5);}
     if(s>=14){c.strokeStyle='#25302b33';c.strokeRect(a,b,s,s);}
    }

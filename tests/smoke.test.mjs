@@ -300,6 +300,13 @@ test('offline play, Stockfish response, hint and full review', { timeout: 360000
     await page.locator('#gEnd').click();await page.locator('#gEnd').click();
     await page.locator('#gTabs [data-tab="army"]').click();
     assert.match(await page.locator('#gPanel').innerText(),/Новобранец #/);
+    await page.locator('#gTabs [data-tab="population"]').click();
+    assert.match(await page.locator('#gPanel').innerText(),/мобилизовано 8/);
+    await page.locator('#gTabs [data-tab="economy"]').click();
+    await page.locator('#gPanel [data-action="tax-10"]').click();
+    assert.match(await page.locator('#gPanel').innerText(),/ставка налога 10%/);
+    await page.locator('#gPanel [data-action="buy-w0-wood"]').click();
+    assert.match(await page.locator('#gPanel').innerText(),/Последние операции/);
     await page.locator('#gTabs [data-tab="logistics"]').click();
     assert.match(await page.locator('#gPanel').innerText(),/Маршруты/);
     await page.locator('#gTabs [data-tab="city"]').click();

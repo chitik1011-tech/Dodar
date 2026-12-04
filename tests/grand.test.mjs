@@ -70,3 +70,35 @@ test('legacy 1024 save migrates coordinates, resources and bridges',()=>{
  s.bridges=[512*1024+100];s.money.w=1234;
  const next=GrandGame.restore(s);assert.equal(next.city('w0').x,g.city('w0').x);assert.equal(next.money.w,1234);assert.ok(next.world.bridges.has((512+24488)*SIZE+100+24488));assert.ok(next.known('w',next.city('w0').x,next.city('w0').y));
 });
+
+test('chunk cache is lazy and bounded; bridge changes bypass cache',()=>{
+ const g=new GrandGame(33),w=g.world;
+ assert.equal(w.cache.stats().chunks,0);
+ const t=w.terrain(100,100);assert.equal(w.terrain(100,100),t);assert.equal(w.cache.stats().generated,1);
+ for(let i=0;i<60;i++)w.terrain(i*128,100);
+ assert.ok(w.cache.stats().chunks<=32);assert.ok(w.cache.stats().bytes<=524288);
+ w.bridges.add(100*SIZE+100);assert.equal(w.terrain(100,100),'coast');w.bridges.delete(100*SIZE+100);assert.equal(w.terrain(100,100),t);
+});
+test('regional control follows city ownership and river remains unowned',()=>{
+ const g=new GrandGame(1),c=g.city('w0');
+ assert.equal(g.world.details(c.x,c.y).owner,'w');assert.equal(g.world.details(c.x,c.y).region,c.id);
+ c.owner='b';assert.equal(g.world.details(c.x,c.y).owner,'b');
+ const r=g.world.details(25000,25000);assert.equal(r.owner,null);assert.equal(r.passable,false);
+});
+test('mobilization consumes a real reserve and reduces productive workforce',()=>{
+ const g=new GrandGame(2),c=g.city('w0');c.buildings.barracks=true;c.buildings.factory=true;
+ const initial=g.population(c.id),goods=c.stock.goods;
+ assert.ok(g.train(c.id,'recruit'));const next=g.population(c.id);
+ assert.equal(next.mobilized,8);assert.equal(next.workers,initial.workers-8);assert.equal(next.reserve,initial.reserve-8);
+ cycle(g);assert.equal(g.units[0].personnel,8);assert.ok(c.stock.goods<goods+12);
+ c.demography.mobilized=g.population(c.id).adult;assert.equal(g.canTrain(c.id,'recruit'),false);
+});
+test('trade, tax and deficit ledger affect cash and survive serialization',()=>{
+ const g=new GrandGame(3),c=g.city('w0'),cash=g.money.w,wood=c.stock.wood;
+ assert.ok(g.marketBuy(c.id,'wood',10));assert.equal(c.stock.wood,wood+10);assert.ok(g.money.w<cash);
+ assert.ok(g.marketSell(c.id,'wood',10));assert.equal(c.stock.wood,wood);
+ assert.ok(g.setTax(10));assert.equal(g.setTax(99),false);assert.equal(g.finance.tax.w,10);
+ g.money.w=0;for(let i=0;i<20;i++)g.spawn(c,'train');
+ cycle(g);assert.ok(g.finance.debt.w>0);assert.ok(g.finance.ledger.w.some(e=>e.kind==='upkeep'));
+ const s=g.snapshot();assert.equal(s.schema,2);assert.deepEqual(GrandGame.restore(s).snapshot(),s);
+});

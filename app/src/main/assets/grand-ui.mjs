@@ -32,10 +32,14 @@ function stocks(p,c){
 function cityPanel(p){
  const list=group(p,'Города и столицы','g-list');
  for(const c of g.cities.filter(c=>c.owner===g.turn))list.append(button(c.name,(c.kind==='capital'?'Столица':c.kind==='port'?'Порт':'Город')+' · '+c.pop,()=>focusCity(c.id),false,'city-'+c.id));
- const c=g.city(cityId);if(!c){p.append(el('p','Выбери город на карте.'));return;}
- p.append(el('h2',c.name),el('p',sideName(c.owner)+' · население '+c.pop+' · '+c.x+', '+c.y));
- stocks(p,c);
+ const c=g.city(cityId);if(!c||!g.known(g.turn,c.x,c.y)){p.append(el('p','Выбери город на карте.'));return;}
+ p.append(el('h2',c.name));
+ if(c.owner!==g.turn&&!g.visible(g.turn,c.x,c.y)){p.append(el('p','Информация устарела. Нужна разведка.'));return;}
+ p.append(el('p',sideName(c.owner)+' · население '+c.pop+' · '+c.x+', '+c.y));
+ if(c.owner===g.turn)stocks(p,c);
  if(c.owner!==g.turn){p.append(el('p','Чужой или нейтральный город. Для присоединения нужна наземная обученная фигура.'));return;}
+ if(c.occupation)p.append(el('p','Оккупация: '+c.occupation+' ход. До интеграции производство и налоги снижены, новые заказы недоступны.'));
+ const pop=g.population(c.id);p.append(el('p','Работники: '+pop.workers+' · резерв: '+pop.reserve+' · мобилизовано: '+pop.mobilized));
  const existing=Object.keys(c.buildings).map(k=>BUILDINGS[k].name);
  p.append(el('p','Постройки: '+(existing.join(', ')||'нет')));
  const q=group(p,'Очередь','g-list');
@@ -46,7 +50,7 @@ function cityPanel(p){
  const troops=group(p,'Вербовка и производство');
  for(const [k,d] of Object.entries(UNITS)){
   const r=d.training?g.units.find(u=>u.kind==='recruit'&&u.side===g.turn&&!u.training&&!u.carriedBy&&dist(u,c)<=3):null;
-  troops.append(button(d.name,g.quoteUnit(k)+' ◉ · '+d.time+' ход. · '+BUILDINGS[d.building].name+(d.training?' + новобранец':''),()=>change(()=>g.train(c.id,k,r?.id??null),'Заказ добавлен'),!can()||!g.canTrain(c.id,k,r?.id??null),'train-'+k));
+  troops.append(button(d.name,g.quoteUnit(k)+' ◉ · '+d.time+' ход. · '+BUILDINGS[d.building].name+(d.training?' + новобранец':' · нужен резерв'),()=>change(()=>g.train(c.id,k,r?.id??null),'Заказ добавлен'),!can()||!g.canTrain(c.id,k,r?.id??null),'train-'+k));
  }
 }
 function armyPanel(p){
@@ -87,13 +91,19 @@ function logisticsPanel(p){
  const cargo=el('select');cargo.id='gCargo';for(const [k,n] of Object.entries(resources)){const o=el('option',n);o.value=k;cargo.append(o);}
  p.append(el('h3','Отправление: '+source.name),el('label','Назначение'),dest,el('label','Тип груза'),cargo,button('Запустить поставки',null,()=>change(()=>g.route(u.id,source.id,dest.value,cargo.value),'Маршрут создан'),!can()||!dest.options.length,'route-start'));
 }
+function populationPanel(p){
+ p.append(el('h2','Население'),el('p','Вербовка резервирует людей, а мобилизация снижает производство.'));
+ for(const c of g.cities.filter(c=>c.owner===g.turn)){const a=g.population(c.id);p.append(el('h3',c.name),el('p','Всего '+c.pop+' · дети '+a.children+' · пожилые '+a.elderly+' · трудоспособные '+a.adult+' · работники '+a.workers+' · мобилизовано '+a.mobilized+' · резерв '+a.reserve+' · благополучие '+c.demography.wellbeing+'%'));}
+}
 function economyPanel(p){
  p.append(el('h2','Экономика'),el('p','Налоги зависят от населения и конъюнктуры. Цены меняются после каждого раунда; заводам нужны руда и дерево, населению — еда, войскам — товары.'));
+ const rate=g.finance.tax[g.turn];p.append(el('p','Государственный долг: '+g.finance.debt[g.turn]+' ◉ · ставка налога '+rate+'%'));const tax=group(p,'Налоговая ставка','g-bar');for(const n of [10,20,30])tax.append(button(n+'%',null,()=>change(()=>g.setTax(n),'Ставка изменена'),!can()||rate===n,'tax-'+n));
  const l=g.last[g.turn];if(l)p.append(el('p','Последний ход: доход '+l.revenue+' · содержание '+l.expenses+' · произведено товаров '+l.production+' · дефицит '+l.deficit));
  for(const c of g.cities.filter(c=>c.owner===g.turn)){
   p.append(el('h3',c.name));stocks(p,c);
-  const r=el('div',null,'g-grid');p.append(r);for(const [k,n] of Object.entries(resources))r.append(button('Продать '+n.toLowerCase(),'10 ед.',()=>change(()=>g.marketSell(c.id,k,10),'Ресурсы проданы'),!can()||c.stock[k]<10,'sell-'+c.id+'-'+k));
+  const r=el('div',null,'g-grid');p.append(r);for(const [k,n] of Object.entries(resources)){r.append(button('Продать '+n.toLowerCase(),'10 ед.',()=>change(()=>g.marketSell(c.id,k,10),'Ресурсы проданы'),!can()||c.stock[k]<10,'sell-'+c.id+'-'+k));r.append(button('Купить '+n.toLowerCase(),'10 ед.',()=>change(()=>g.marketBuy(c.id,k,10),'Ресурсы куплены'),!can()||c.stock[k]+10>(c.buildings.depot?350:140),'buy-'+c.id+'-'+k));}
  }
+ const ledger=group(p,'Последние операции','g-list');for(const e of g.finance.ledger[g.turn].slice(-12).reverse())ledger.append(el('p','Ход '+e.round+' · '+({construction:'Строительство',recruitment:'Вербовка',tax:'Налоги',upkeep:'Содержание',trade:'Торговля',interest:'Проценты',repayment:'Погашение'})[e.kind]+' · '+(e.amount>=0?'+':'')+e.amount+' ◉'));
 }
 function render(){
  $('gFaction').textContent=sideName(g.turn);$('gMoney').textContent=g.money[g.turn]+' ◉';$('gRound').textContent=g.round;
@@ -101,9 +111,11 @@ function render(){
  $('gExplored').textContent='Разведано: '+(g.explored[g.turn].size*CHUNK*CHUNK/ (SIZE*SIZE)*100).toFixed(3)+'% · '+g.cities.filter(c=>g.known(g.turn,c.x,c.y)).length+' поселений';
  $('gMarket').textContent='Рынок: стройка '+g.market.build+'% · еда '+g.market.food+'% · товары '+g.market.goods+'%';
  $('gEnd').disabled=!can();
- $('gStatus').textContent=g.winner?sideName(g.winner)+' победила':busy?'Бот управляет страной…':message||({move:'Нажми на клетку назначения.',expedition:'Выбери далёкую точку: разведчик будет лететь туда каждый ход.',attack:'Выбери вражескую фигуру.',capture:'Выбери город рядом с отрядом.',bridge:'Выбери соседнее болото.',load:'Выбери свою фигуру рядом с самолётом.',unload:'Выбери свободную соседнюю клетку.'}[action]||'Выбери город или отряд. Карта: перетаскивание и масштаб.');
+ $('gStatus').textContent=g.winner?sideName(g.winner)+' победила':busy?'Бот управляет страной…':message||({move:'Нажми на клетку назначения.',expedition:'Выбери далёкую точку: разведчик будет лететь туда каждый ход.',attack:'Выбери вражескую фигуру.',capture:'Выбери город рядом с отрядом.',bridge:'Выбери соседнюю клетку реки или болота.',load:'Выбери свою фигуру рядом с самолётом.',unload:'Выбери свободную соседнюю клетку.'}[action]||'Выбери город или отряд. Карта: перетаскивание и масштаб.');
  for(const b of $('gTabs').children)b.classList.toggle('active',b.dataset.tab===tab);
- const p=$('gPanel');p.replaceChildren();({city:cityPanel,army:armyPanel,logistics:logisticsPanel,economy:economyPanel}[tab])(p);
+ const p=$('gPanel');p.replaceChildren();({city:cityPanel,army:armyPanel,logistics:logisticsPanel,economy:economyPanel,population:populationPanel}[tab])(p);
+ const t=point&&g.known(g.turn,point.x,point.y)?g.world.details(point.x,point.y):null;
+ $('gTile').textContent=t?TERRAIN[t.type]+' · '+t.x+', '+t.y+' · высота '+t.elevation+' · '+(t.owner===g.turn?'Своя территория':g.visible(g.turn,t.x,t.y)?sideName(t.owner):'Владелец неизвестен')+' · '+(t.passable?'проходимо':'преграда')+(t.resource?' · '+resources[t.resource]:''):'Клетка не разведана';
  $('gLog').textContent=g.log.slice(-6).reverse().join('\n');view?.setSelection(point);
 }
 function onMap(x,y){
