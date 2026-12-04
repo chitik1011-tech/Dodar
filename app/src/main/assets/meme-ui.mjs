@@ -190,3 +190,5 @@ $('memeRules').onclick=()=>{$('memeLegend').open=!$('memeLegend').open;if($('mem
 setInterval(()=>{if(playing&&!ended){tick();clocks();}},100);
 window.dodarBack=()=>{location.href='./index.html';};
 $('memeZoom').onclick=()=>{const shell=$('memeViewport');shell.classList.toggle('zoomed');$('memeZoom').setAttribute('aria-pressed',String(shell.classList.contains('zoomed')));};
+
+for(const button of document.querySelectorAll('[data-pan]'))button.onclick=()=>{const v=$('memeViewport');if(!v.classList.contains('zoomed')){$('memeZoom').click();}const d=button.dataset.pan;v.scrollBy({left:d==='left'?-v.clientWidth*.3:d==='right'?v.clientWidth*.3:0,top:d==='up'?-v.clientHeight*.3:d==='down'?v.clientHeight*.3:0,behavior:clock.seconds===60?'instant':'smooth'});};
