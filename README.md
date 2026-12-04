@@ -56,8 +56,12 @@ The new game menu supports a friend on the same device, with no network play. Bo
 
 - Android system-bar/cutout insets keep the board and controls clear of the status/navigation bars (including target SDK 35 edge-to-edge).
 - Compact player rows, clock display, action icons and navigation leave more room for the chessboard.
-- In a local friend game, enable **Автопереворот доски** during setup or use the visible **Автоповорот** control during play. The side to move appears at the bottom, with both player rows and clocks following the board orientation. Undo and saved-game restoration keep the orientation consistent. Disabled by default; manual flip remains available when off. Bullet still has no piece animation. Shared training remains explicitly visible to both players.
+- In a local friend game, enable **Автоповорот фигур** during setup or use the visible **Фигуры ↻** control during play. As of 0.8 the piece artwork alone rotates to face the active seat; the board, coordinates, player rows and clocks stay fixed. Manual board flip is independent. Undo and saved-game restoration keep the orientation consistent. Disabled by default; manual flip remains available when off. Bullet still has no piece animation. Shared training remains explicitly visible to both players.
 
 ## Skill profiles (0.7)
 
 The 12 offline opponents no longer switch between uniform random moves and a coarse engine skill slider. Ratings 200–1200 use distinct opening priorities, material-threat awareness, mate-in-one recognition probabilities and a temperature-controlled choice among legal moves. Ratings 800–1200 sometimes use a Stockfish search limited to its supported Elo floor of 1320. Ratings 1400–2500 use Stockfish's native UCI_Elo and UCI_LimitStrength, without arbitrary random blunders. Hints and review explicitly disable the strength limit. See [Stockfish's UCI documentation](https://github.com/official-stockfish/Stockfish/wiki/UCI-&-Commands). The rating labels are target approximations, not measured Chess.com Elo; Stockfish calibration uses a different rating pool and time control. No external model or internet connection is required. Regression tests exercise mate detection/misses, opening priorities, unsafe captures, history preservation and engine strength reset.
+
+## Piece-only rotation (0.8)
+
+In a local friend game, the optional rotation setting turns all piece artwork by 180 degrees for the player seated across the phone. The squares, file/rank labels, clocks and player positions do not move. Dragged pieces and promotion icons follow the current orientation. The one-minute mode switches instantly; other games use a short transition. Manual board flip remains independent.

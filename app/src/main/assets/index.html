@@ -40,8 +40,8 @@
                 <small class="clock-note">В режиме 1 мин анимации отключены.</small>
               </div>
               <div id="friendFlipField" class="setup-field" hidden>
-                <label class="coach-check"><input id="friendAutoFlip" type="checkbox"> Автопереворот доски</label>
-                <small class="clock-note">После хода сторона следующего игрока оказывается снизу.</small>
+                <label class="coach-check"><input id="friendAutoFlip" type="checkbox"> Автоповорот фигур</label>
+                <small class="clock-note">После каждого хода фигуры поворачиваются к следующему игроку. Клетки и часы остаются на месте.</small>
               </div>
               <div id="friendCoachField" class="setup-field" hidden>
                 <label class="coach-check"><input id="friendCoach" type="checkbox"> Тренировка с подсказками для обоих</label>
@@ -120,7 +120,7 @@
           <div class="button-row">
             <button type="button" class="primary" id="hintBtn">Подсказка</button><button type="button" id="autoHintBtn" aria-pressed="false">Авто</button>
             <button type="button" id="undoBtn" title="Отменить ход"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6-5 5 5 5M4 11h10a5 5 0 0 1 5 5v2"/></svg><span>Отменить</span></button>
-            <button type="button" id="flipBtn" title="Перевернуть доску" aria-label="Перевернуть доску"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v15m-4-4 4 4 4-4M17 20V5m-4 4 4-4 4 4"/></svg><span>Доска</span></button><button type="button" id="autoFlipBtn" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-5L3 9m0-5v5h5m-4 4a8 8 0 0 0 14 5l3-3m0 5v-5h-5"/></svg><span>Автоповорот</span></button>
+            <button type="button" id="flipBtn" title="Перевернуть доску" aria-label="Перевернуть доску"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v15m-4-4 4 4 4-4M17 20V5m-4 4 4-4 4 4"/></svg><span>Доска</span></button><button type="button" id="autoFlipBtn" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-5L3 9m0-5v5h5m-4 4a8 8 0 0 0 14 5l3-3m0 5v-5h-5"/></svg><span>Фигуры ↻</span></button>
             <button type="button" id="reviewBtn" class="secondary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5m0 14h16M8 15l4-5 3 3 5-7"/></svg><span id="reviewBtnLabel">Разбор</span></button>
           </div>
           <div id="hintDescription" class="muted small">Подсказки работают локально.</div>
