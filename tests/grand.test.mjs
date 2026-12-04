@@ -100,7 +100,7 @@ test('trade, tax and deficit ledger affect cash and survive serialization',()=>{
  assert.ok(g.setTax(10));assert.equal(g.setTax(99),false);assert.equal(g.finance.tax.w,10);
  g.money.w=0;for(let i=0;i<20;i++)g.spawn(c,'train');
  cycle(g);assert.ok(g.finance.debt.w>0);assert.ok(g.finance.ledger.w.some(e=>e.kind==='upkeep'));
- const s=g.snapshot();assert.equal(s.schema,3);assert.deepEqual(GrandGame.restore(s).snapshot(),s);
+ const s=g.snapshot();assert.equal(s.schema,4);assert.deepEqual(GrandGame.restore(s).snapshot(),s);
 });
 
 test('research uses money, advances by owned turns and persists completed technology',()=>{
@@ -121,4 +121,28 @@ test('industry consumes finite energy and materials, records wear, repairs and s
  const cash=g.money.w;assert.ok(g.repairIndustry(c.id,'workshops'));assert.equal(g.money.w,cash-35);assert.equal(c.industry.workshops.wear,0);
  c.stock.energy=0;c.stock.wood=0;c.stock.steel=0;cycle(g);assert.equal(c.industry.workshops.output,0);
  assert.match(c.industry.workshops.reason,/Нет сырья/);
+});
+
+test('mutually accepted treaties prohibit attacks and expire normally',()=>{
+ const g=new GrandGame(14),a=g.spawn(g.city('w0'),'aa'),b=g.spawn(g.city('b0'),'fighter');b.x=a.x;b.y=a.y;
+ assert.ok(g.proposeTreaty('truce'));assert.equal(g.nations.w.political,30);assert.equal(g.replyTreaty(true),false);
+ g.endTurn();assert.ok(g.replyTreaty(true));assert.equal(g.diplomacy.status,'truce');g.endTurn();
+ assert.equal(g.attack(a.id,b.id),false);assert.equal(g.declareWar(),false);
+ const end=g.diplomacy.until;while(g.round<end)cycle(g);assert.equal(g.diplomacy.status,'war');assert.ok(g.attack(a.id,b.id));
+});
+test('peace and bilateral trade require agreement and preserve money and stock',()=>{
+ const g=new GrandGame(15);assert.ok(g.proposeTreaty('peace'));g.endTurn();assert.ok(g.replyTreaty(true));g.endTurn();
+ assert.ok(g.offerTrade('w0','b0','wood',10));assert.equal(g.answerTrade(true),false);g.endTurn();
+ const a=g.city('w0'),b=g.city('b0'),cash=g.money.w+g.money.b,wood=a.stock.wood+b.stock.wood,before=b.stock.wood;
+ assert.ok(g.answerTrade(true));assert.equal(b.stock.wood,before+10);assert.equal(a.stock.wood+b.stock.wood,wood);assert.equal(g.money.w+g.money.b,cash);
+ assert.equal(g.diplomacy.trade,null);assert.ok(g.declareWar());assert.equal(g.diplomacy.status,'war');
+ assert.deepEqual(GrandGame.restore(g.snapshot()).snapshot(),g.snapshot());
+});
+test('training presets reserve additional time and money; rest restores readiness',()=>{
+ const g=new GrandGame(22),c=g.city('w0');c.buildings.barracks=true;c.buildings.academy=true;
+ assert.ok(g.train(c.id,'recruit'));cycle(g);const u=g.units[0];
+ assert.ok(g.train(c.id,'infantry',u.id,'guard'));assert.equal(c.queue[0].left,3);
+ cycle(g);cycle(g);assert.equal(u.kind,'recruit');cycle(g);assert.equal(u.kind,'infantry');assert.equal(u.template,'guard');assert.ok(u.readiness>=85);
+ u.readiness=40;u.hp=35;c.stock.goods=50;assert.ok(g.restUnit(u.id));assert.equal(g.move(u.id,u.x+1,u.y),false);cycle(g);assert.ok(u.readiness>40);assert.ok(u.hp>35);
+ assert.deepEqual(GrandGame.restore(g.snapshot()).snapshot(),g.snapshot());
 });
