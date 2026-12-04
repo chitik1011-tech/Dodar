@@ -41,7 +41,7 @@ export class Strategy{
  add(side,kind,at){const u={id:this.serial++,side,kind,at};this.units.push(u);return u;}
  unitAt(i){return this.units.find(u=>footprint(u).includes(i));}
  get(id){return this.units.find(u=>u.id===id);}
- home(side,i){const [,y]=xy(i);return side==='b'?y<=3:y>=12;}
+ home(side,i){const [,y]=xy(i);return side==='b'?y<=4:y>=11;}
  passable(i){return i>=0&&i<CELLS&&!['swamp','rock'].includes(this.map[i]);}
  fits(u,at){
   const cells=footprint(u,at);if(!cells.length)return false;
