@@ -11,7 +11,7 @@ const types = {'.html':'text/html','.mjs':'text/javascript','.js':'text/javascri
 const EXE = process.env.CHROME_BIN ||
   ['/usr/bin/google-chrome','/usr/bin/chromium','/usr/bin/chromium-browser'].find(existsSync);
 
-test('offline play, Stockfish response, hint and full review', { timeout: 240000 }, async () => {
+test('offline play, Stockfish response, hint and full review', { timeout: 300000 }, async () => {
   assert.ok(EXE, 'Chrome/Chromium browser must be installed to smoke-test the APK web UI');
   const server = createServer((req,res)=>{
     const pathname = new URL(req.url,'http://127.0.0.1').pathname;
@@ -29,7 +29,7 @@ test('offline play, Stockfish response, hint and full review', { timeout: 240000
   let browser;
   try {
     browser = await chromium.launch({executablePath:EXE,headless:true,
-      args:['--no-sandbox','--disable-dev-shm-usage']});
+      args:['--no-sandbox','--disable-dev-shm-usage','--enable-unsafe-swiftshader','--use-angle=swiftshader']});
     const page=await browser.newPage({viewport:{width:393,height:873},deviceScaleFactor:1});
     const pageErrors=[];
     page.on('pageerror',error=>pageErrors.push(error.message));
@@ -241,6 +241,30 @@ test('offline play, Stockfish response, hint and full review', { timeout: 240000
     await page.locator('#memeBoard [data-square="'+next.to+'"]').click();
     await page.waitForFunction(()=>document.querySelector('#memeStatus').textContent.includes('Белые'),null,{timeout:15000});
     assert.ok((await page.locator('#memeHistory').innerText()).includes('1.'));
+    await page.goto('http://127.0.0.1:'+server.address().port+'/assets/index.html');
+    if(!await page.locator('#setupScreen').isVisible())await page.locator('#openBotsBtn').click();
+    await page.locator('#chaos3dEntry').click();
+    await page.waitForURL('**/chaos3d.html');
+    await page.locator('#worldMode [data-mode="friend"]').click();
+    await page.locator('#worldStart').click();
+    await page.waitForFunction(()=>document.querySelector('#chaosCanvas')&&!document.querySelector('#worldLeft').disabled,null,{timeout:30000});
+    assert.ok(await page.locator('#chaosCanvas').isVisible());
+    assert.equal(await page.locator('#worldLevels button').count(),3);
+    await page.locator('#worldRight').click();
+    await page.locator('#worldTop').click();
+    await page.screenshot({path:'/tmp/dodar-3d.png'});
+    await page.locator('#worldView').click();
+    const piece=page.locator('#worldGrid [data-piece^="w"]:not([data-piece="wk"]):not([data-piece="wj"])').first();
+    const pieceType=await piece.getAttribute('data-piece'),cell=Number(await piece.getAttribute('data-cell'));
+    await piece.click();
+    assert.equal(await page.locator('#worldUp').isEnabled(),true);
+    await page.locator('#worldUp').click();
+    assert.equal(await page.locator('#worldGrid [data-cell="'+(cell+256)+'"]').getAttribute('data-piece'),pieceType);
+    assert.match(await page.locator('#worldStatus').innerText(),/Чёрные/);
+    await page.locator('#worldUndo').click();
+    assert.equal(await page.locator('#worldGrid [data-cell="'+cell+'"]').getAttribute('data-piece'),pieceType);
+    await page.locator('#worldView').click();
+    assert.ok(await page.locator('#chaosCanvas').isVisible());
     assert.deepEqual(pageErrors,[]);
   } finally {
     if(browser) await browser.close();
