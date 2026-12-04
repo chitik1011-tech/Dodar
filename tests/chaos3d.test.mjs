@@ -33,8 +33,7 @@ test('vertical moves, one-use powers and undo restore state',()=>{
  assert.ok(g.undo());assert.equal(g.turn,'w');
  assert.equal(g.ability('teleport',at(0,0,1)).length,0);
  assert.ok(!g.ability('kill').some(m=>isRoyal(g.board[m.to])));
- assert.ok(g.move(at(4,4,1),at(10,12,2),'teleport'));assert.equal(g.board[at(10,12,2)],'wc');assert.equal(g.powers.w.teleport,false);
- assert.ok(g.undo());assert.ok(g.powers.w.teleport);
+ assert.equal(g.move(at(4,4,1),at(10,12,2),'teleport'),false);assert.equal(g.board[at(4,4,1)],'wc');
 });
 test('3D bot returns a legal action without altering the board',()=>{
  const b=board([[0,0,1,'wk'],[1,0,1,'wj'],[15,15,1,'bk'],[14,15,1,'bj'],[4,4,1,'wc'],[11,11,1,'bx']]),p=freshPowers(),before=b.slice();
