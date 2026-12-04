@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "chess.js": "1.4.0",
+    "three": "0.160.1",
     "stockfish18": "npm:stockfish@18.0.5",
     "stockfish19": "npm:stockfish@19.0.1"
   },
