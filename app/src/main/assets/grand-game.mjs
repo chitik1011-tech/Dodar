@@ -1,3 +1,4 @@
+import {RESEARCH,POLICIES,INDUSTRIES,nationState,normalizeCity,research,policy,nationTick,industryTick,maintain} from './civil-nation.mjs';
 import {ChunkCache,TerritorySystem,tileDetails} from './civil-world.mjs';
 import {initCity,workforce,personnel,reserve,release,productivity,updatePopulation,financeState,recordFinance,settle,POP_CONFIG} from './civil-population.mjs';
 // Fictional grand-strategy world. Coordinates are abstract game cells.
@@ -8,6 +9,7 @@ const chunkKey=(x,y)=>Math.floor(y/CHUNK)*CHUNKS+Math.floor(x/CHUNK);
 export const OTHER=s=>s==='w'?'b':'w';
 export const TERRAIN={plain:'Равнина',forest:'Лес',hill:'Холмы',rock:'Горы',swamp:'Болото',water:'Река',coast:'Берег',dense:'Густой лес',desert:'Пустыня',lake:'Озеро',field:'Поле',urban:'Городская застройка'};
 export const BUILDINGS={
+ ...INDUSTRIES,
  farm:{name:'Ферма',cost:140,time:2,upkeep:4},
  lumber:{name:'Лесопилка',cost:170,time:2,upkeep:5},
  mine:{name:'Шахта',cost:220,time:3,upkeep:8},
@@ -97,7 +99,7 @@ const queueCost=(g,c,b)=>Math.round(BUILDINGS[b].cost*g.market.build/100);
 export class GrandGame{
  constructor(seed=12345){
   this.world=new WorldMap(seed);this.cities=this.world.cities;this.seed=seed;this.units=[];this.routes=[];this.id=1;this.turn='w';this.round=1;
-  this.money={w:START,b:START};this.market={build:100,food:100,goods:100};this.last={w:null,b:null};this.log=[];this.winner=null;this.explored={w:new Set(),b:new Set()};this.finance=financeState();for(const c of this.cities)initCity(c);this.revealOwned('w');this.revealOwned('b');
+  this.money={w:START,b:START};this.market={build:100,food:100,goods:100};this.last={w:null,b:null};this.log=[];this.winner=null;this.explored={w:new Set(),b:new Set()};this.finance=financeState();this.nations=nationState();for(const c of this.cities){initCity(c);normalizeCity(c);}this.revealOwned('w');this.revealOwned('b');
  }
  reveal(side,x,y,radius){
   const set=this.explored[side];if(!set)return;
@@ -107,6 +109,9 @@ export class GrandGame{
  scoutRadius(u){return u.kind==='recon'?256:u.kind==='drone'?160:UNITS[u.kind].domain==='air'?112:48;}
  known(side,x,y){return valid(x,y)&&!!this.explored[side]?.has(chunkKey(x,y));}
  visible(side,x,y){return this.cities.some(c=>c.owner===side&&dist(c,{x,y})<=112)||this.units.some(u=>u.side===side&&!u.carriedBy&&dist(u,{x,y})<=this.scoutRadius(u));}
+ startResearch(k){return research(this,k);}
+ setPolicy(k){return policy(this,k);}
+ repairIndustry(id,k){return maintain(this,id,k);}
  population(id){const c=this.city(id);return c?workforce(c):null;}
  setTax(rate){if(this.winner||!Number.isInteger(rate)||rate<POP_CONFIG.taxMin||rate>POP_CONFIG.taxMax)return false;this.finance.tax[this.turn]=rate;return true;}
  financeRecord(kind,amount){recordFinance(this.finance,this.turn,this.round,kind,amount);}
@@ -214,7 +219,7 @@ export class GrandGame{
  }
  route(id,from,to,resource='goods'){
   const u=this.unit(id),a=this.validCity(from),b=this.validCity(to),d=u&&UNITS[u.kind];
-  if(this.winner||!u||u.side!==this.turn||!a||!b||a===b||!['food','wood','ore','goods'].includes(resource)||!d.capacity||u.route!==null)return false;
+  if(this.winner||!u||u.side!==this.turn||!a||!b||a===b||!['food','wood','ore','goods','steel','energy'].includes(resource)||!d.capacity||u.route!==null)return false;
   const sea=d.domain==='sea',facility=sea?'port':'station';
   if(!a.buildings[facility]||!b.buildings[facility]||u.x!==a.x||u.y!==a.y||(!sea&&a.home!==b.home))return false;
   const r={id:this.id++,unit:u.id,from,to,resource,left:0,cargo:0};
@@ -225,23 +230,24 @@ export class GrandGame{
   this.routes=this.routes.filter(r=>r.id!==u.route);u.route=null;return true;
  }
  marketSell(id,resource,amount=10){
-  const c=this.validCity(id);if(this.winner||!c||!['food','wood','ore','goods'].includes(resource)||!Number.isInteger(amount)||amount<1||amount>50||c.stock[resource]<amount)return false;
+  const c=this.validCity(id);if(this.winner||!c||!['food','wood','ore','goods','steel','energy'].includes(resource)||!Number.isInteger(amount)||amount<1||amount>50||c.stock[resource]<amount)return false;
   const p=resource==='food'?this.market.food:resource==='goods'?this.market.goods:Math.round((this.market.build+this.market.goods)/2);
   c.stock[resource]-=amount;const gain=Math.floor(amount*p/100*2);this.money[this.turn]+=gain;this.financeRecord('trade',gain);return true;
  }
- marketBuy(id,resource,amount=10){const c=this.validCity(id);if(this.winner||!c||!['food','wood','ore','goods'].includes(resource)||!Number.isInteger(amount)||amount<1||amount>50||c.stock[resource]+amount>(c.buildings.depot?350:140))return false;const p=resource==='food'?this.market.food:resource==='goods'?this.market.goods:Math.round((this.market.build+this.market.goods)/2);const cost=Math.ceil(amount*p/100*3);if(this.money[this.turn]<cost)return false;this.money[this.turn]-=cost;c.stock[resource]+=amount;this.financeRecord('trade',-cost);return true;}
+ marketBuy(id,resource,amount=10){const c=this.validCity(id);if(this.winner||!c||!['food','wood','ore','goods','steel','energy'].includes(resource)||!Number.isInteger(amount)||amount<1||amount>50||c.stock[resource]+amount>(c.buildings.depot?350:140))return false;const p=resource==='food'?this.market.food:resource==='goods'?this.market.goods:Math.round((this.market.build+this.market.goods)/2);const cost=Math.ceil(amount*p/100*3);if(this.money[this.turn]<cost)return false;this.money[this.turn]-=cost;c.stock[resource]+=amount;this.financeRecord('trade',-cost);return true;}
  // Turn simulation: fluctuating market, finite inventories, consumption,
  // maintenance, sequential construction queues and cargo in transit.
  endTurn(){
   if(this.winner)return false;const side=this.turn;
-  let revenue=0,expenses=0,production=0;
+  let revenue=0,expenses=0,production=0;const nation=this.nations[side],p=POLICIES[nation.policy],tech=nation.tech;
   for(const u of this.units.filter(u=>u.side===side&&u.order))this.advanceExpedition(u);
   for(const c of own(this,side)){
-   const output=productivity(c)*(c.occupation?.5:1);const tax=Math.floor(c.pop*this.finance.tax[side]/100*output*(.8+hash(c.x,this.round,this.seed)*.4));revenue+=tax;
+   const output=productivity(c)*(c.occupation?.5:1)*p.output;const tax=Math.floor(c.pop*this.finance.tax[side]/100*output*p.tax*(tech.includes('administration')?1.1:1)*(.8+hash(c.x,this.round,this.seed)*.4));revenue+=tax;
    const b=c.buildings,foodUse=Math.ceil(c.pop/35);
-   c.stock.food+=b.farm?Math.floor(18*output):2;c.stock.wood+=b.lumber?Math.floor(12*output):0;c.stock.ore+=b.mine?Math.floor(10*output):0;
-   if(b.factory&&c.stock.ore>=4&&c.stock.wood>=2&&output>0){c.stock.ore-=4;c.stock.wood-=2;const n=Math.floor(12*output);c.stock.goods+=n;production+=n;}
-   const food=Math.min(c.stock.food,foodUse);c.stock.food-=food;c.pop=clamp(c.pop+(food===foodUse?1:-2),25,300);updatePopulation(c,food===foodUse);if(c.occupation)c.occupation--;if(this.finance.tax[side]>25)c.demography.wellbeing=Math.max(20,c.demography.wellbeing-2);
+   c.stock.food+=b.farm?Math.floor(18*output*(tech.includes('agriculture')?1.3:1)):2;c.stock.wood+=b.lumber?Math.floor(12*output):0;c.stock.ore+=b.mine?Math.floor(10*output):0;
+   if(b.factory&&c.stock.ore>=4&&c.stock.wood>=2&&output>0){c.stock.ore-=4;c.stock.wood-=2;const n=Math.floor(12*output*(tech.includes('industry')?1.25:1));c.stock.goods+=n;production+=n;}
+   production+=industryTick(c,workforce(c).workers,output,tech);
+   const food=Math.min(c.stock.food,foodUse);c.stock.food-=food;c.pop=clamp(c.pop+(food===foodUse?1:-2),25,300);updatePopulation(c,food===foodUse);if(tech.includes('education'))c.demography.wellbeing=Math.min(100,c.demography.wellbeing+1);if(c.occupation)c.occupation--;if(this.finance.tax[side]>25)c.demography.wellbeing=Math.max(20,c.demography.wellbeing-2);
    for(const k of Object.keys(b))expenses+=BUILDINGS[k].upkeep;
    const q=c.queue[0];
    if(q){q.left=Math.max(0,q.left-1);if(q.left===0){
@@ -259,20 +265,20 @@ export class GrandGame{
    else{r.cargo=Math.min(UNITS[u.kind].capacity,a.stock[r.resource]);a.stock[r.resource]-=r.cargo;if(r.cargo)r.left=Math.max(1,Math.ceil(dist(a,b)/UNITS[u.kind].speed));}
   }
   for(const u of this.units.filter(u=>u.side===side)){
-   const d=UNITS[u.kind];expenses+=d.upkeep;
-   const c=own(this,side).filter(c=>dist(c,u)<=(c.buildings.depot?70:35)).sort((a,b)=>dist(a,u)-dist(b,u))[0];
+   const d=UNITS[u.kind];expenses+=Math.ceil(d.upkeep*p.upkeep);
+   const c=own(this,side).filter(c=>dist(c,u)<=((c.buildings.depot?70:35)*(tech.includes('logistics')?1.5:1))).sort((a,b)=>dist(a,u)-dist(b,u))[0];
    u.supplied=d.supply===0||!!(c&&c.stock.goods>=d.supply);
    if(c&&u.supplied)c.stock.goods-=d.supply;
    u.moved=false;u.acted=false;
   }
   const result=settle(this.finance,side,this.money[side],revenue,expenses);this.money[side]=result.cash;recordFinance(this.finance,side,this.round,'tax',revenue);recordFinance(this.finance,side,this.round,'upkeep',-expenses);if(result.interest)recordFinance(this.finance,side,this.round,'interest',-result.interest);if(result.repaid)recordFinance(this.finance,side,this.round,'repayment',-result.repaid);if(result.deficit>0)for(const u of this.units.filter(u=>u.side===side&&UNITS[u.kind].supply>0))u.supplied=false;this.last[side]={revenue,expenses,production,deficit:result.deficit,interest:result.interest,repaid:result.repaid};
-  this.revealOwned(side);this.turn=OTHER(side);if(this.turn==='w'){
+  nationTick(this,side);this.revealOwned(side);this.turn=OTHER(side);if(this.turn==='w'){
    this.round++;
    this.market={build:80+Math.floor(hash(this.round,1,this.seed)*46),food:75+Math.floor(hash(this.round,2,this.seed)*61),goods:85+Math.floor(hash(this.round,3,this.seed)*41)};
   }
   return true;
  }
- snapshot(){return {schema:2,finance:structuredClone(this.finance),worldSize:SIZE,explored:{w:[...this.explored.w],b:[...this.explored.b]},seed:this.seed,cities:structuredClone(this.cities),units:structuredClone(this.units),routes:structuredClone(this.routes),bridges:[...this.world.bridges],id:this.id,turn:this.turn,round:this.round,money:{...this.money},market:{...this.market},last:structuredClone(this.last),log:this.log.slice(),winner:this.winner};}
+ snapshot(){return {schema:3,nations:structuredClone(this.nations),finance:structuredClone(this.finance),worldSize:SIZE,explored:{w:[...this.explored.w],b:[...this.explored.b]},seed:this.seed,cities:structuredClone(this.cities),units:structuredClone(this.units),routes:structuredClone(this.routes),bridges:[...this.world.bridges],id:this.id,turn:this.turn,round:this.round,money:{...this.money},market:{...this.market},last:structuredClone(this.last),log:this.log.slice(),winner:this.winner};}
  static restore(s){
   const g=new GrandGame(s.seed);for(const k of ['cities','units','routes','id','turn','round','money','market','last','log','winner'])g[k]=structuredClone(s[k]);
   if(s.worldSize!==SIZE){
@@ -281,14 +287,14 @@ export class GrandGame{
    g.cities.push(...createCities(g.seed).filter(c=>c.id.startsWith('u')));
    g.world.bridges=new Set(s.bridges.map(k=>key(k%1024+SHIFT,Math.floor(k/1024)+SHIFT)));
   }else g.world.bridges=new Set(s.bridges);
-  g.finance=s.finance?structuredClone(s.finance):financeState();for(const c of g.cities)initCity(c);g.world.cities=g.cities;g.world.indexCities();
+  g.finance=s.finance?structuredClone(s.finance):financeState();g.nations=s.nations?structuredClone(s.nations):nationState();for(const c of g.cities){initCity(c);normalizeCity(c);}g.world.cities=g.cities;g.world.indexCities();
   g.explored={w:new Set(s.explored?.w||[]),b:new Set(s.explored?.b||[])};
   if(!s.explored){g.revealOwned('w');g.revealOwned('b');}return g;
  }
 }
 // Simple offline campaign opponent, using only the public game actions.
 export function botTurn(g){
- const s=g.turn,cs=own(g,s);
+ const s=g.turn,cs=own(g,s);const n=g.nations[s];if(!n.research&&g.money[s]>650){const k=['agriculture','industry','logistics','education','administration','energy'].find(k=>!n.tech.includes(k));if(k)g.startResearch(k);}
  for(const c of cs){
   if(g.money[s]<400)for(const r of ['goods','wood','ore'])if(c.stock[r]>=35)g.marketSell(c.id,r,15);
   if(c.queue.length)continue;
