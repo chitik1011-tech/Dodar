@@ -4,12 +4,13 @@ import { ChessClock, validTime, formatClock } from './clock.mjs';
 import { BOTS, BOT_GROUPS, botById, levelForElo, selectBotMove, botProfile } from './bots.mjs';
 import { CLASSIC_PIECES } from './pieces-classic.mjs';
 import { MODERN_PIECES } from './pieces-modern.mjs';
+import { MEME_PIECES } from './pieces-memes.mjs';
 import { initializeBotMenu, portraitFor } from './setup.mjs';
 import { whiteScore, classifyMove, averageAccuracy, countMoves, keyMoments, explanationFor, REVIEW_CATEGORIES, toPoints } from './review.mjs';
 
 const $ = id => document.getElementById(id);
 const FILES = 'abcdefgh';
-const PIECES = {classic:CLASSIC_PIECES,modern:MODERN_PIECES};
+const PIECES = {classic:CLASSIC_PIECES,modern:MODERN_PIECES,...MEME_PIECES};
 const pieceUrl = (color,type) => (PIECES[settings.pieces] || PIECES.classic)[color+type];
 const VALUE = {p:1,n:3,b:3,r:5,q:9,k:100};
 const STORAGE = 'dodar-chess-save-v1';
