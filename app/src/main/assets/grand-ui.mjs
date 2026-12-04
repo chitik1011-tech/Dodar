@@ -33,8 +33,9 @@ function cityPanel(p){
  const list=group(p,'Города и столицы','g-list');
  for(const c of g.cities.filter(c=>c.owner===g.turn))list.append(button(c.name,(c.kind==='capital'?'Столица':c.kind==='port'?'Порт':'Город')+' · '+c.pop,()=>focusCity(c.id),false,'city-'+c.id));
  const c=g.city(cityId);if(!c||!g.known(g.turn,c.x,c.y)){p.append(el('p','Выбери город на карте.'));return;}
- p.append(el('h2',c.name),el('p',sideName(c.owner)+' · население '+c.pop+' · '+c.x+', '+c.y));
+ p.append(el('h2',c.name));
  if(c.owner!==g.turn&&!g.visible(g.turn,c.x,c.y)){p.append(el('p','Информация устарела. Нужна разведка.'));return;}
+ p.append(el('p',sideName(c.owner)+' · население '+c.pop+' · '+c.x+', '+c.y));
  if(c.owner===g.turn)stocks(p,c);
  if(c.owner!==g.turn){p.append(el('p','Чужой или нейтральный город. Для присоединения нужна наземная обученная фигура.'));return;}
  const pop=g.population(c.id);p.append(el('p','Работники: '+pop.workers+' · резерв: '+pop.reserve+' · мобилизовано: '+pop.mobilized));
