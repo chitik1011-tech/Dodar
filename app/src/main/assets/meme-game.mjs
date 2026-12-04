@@ -61,7 +61,7 @@ const leap=(a,b)=>Array.from(new Set([a+','+b,a+','+-b,-a+','+b,-a+','+-b,b+','+
 const scale=(dirs,n)=>dirs.map(([r,c])=>[r*n,c*n]);
 const knight=leap(2,1),horizontal=[[0,1],[0,-1]],vertical=[[1,0],[-1,0]];
 export const isRoyal=p=>!!p&&['k','j'].includes(p[1]);
-export const freshPowers=()=>({w:{kill:true,teleport:true},b:{kill:true,teleport:true}});
+export const freshPowers=()=>({w:{kill:true},b:{kill:true}});
 const rules={
  k:[orth,[]],j:[diag,[]],c:[knight,[[orth,15]]],a:[orth,[[diag,3]]],f:[scale(all,2),[]],x:[[...knight,...orth],[]],
  d:[diag,[[orth,4]]],g:[[],[[all,15]]],s:[[...scale(orth,3),...diag],[]],b:[leap(3,1),[]],
@@ -168,7 +168,7 @@ export function legalMoves(board,color,from=null,limit=Infinity){
  return result;
 }
 export function powerMoves(board,color,powers,kind,from=null,limit=Infinity){
- if(!powers?.[kind])return [];
+ if(kind!=='kill'||!powers?.kill)return [];
  const moves=[];
  if(kind==='kill'){
   for(let to=0;to<CELLS;to++){
