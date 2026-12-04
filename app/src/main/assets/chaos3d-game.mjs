@@ -53,7 +53,7 @@ export function moves3D(b,c,from=null,limit=Infinity){
  return out;
 }
 export function power3D(b,c,powers,kind,from=null,limit=Infinity){
- if(!powers?.[kind])return [];
+ if(kind!=='kill'||!powers?.kill)return [];
  const out=[];
  if(kind==='kill'){
   for(let to=0;to<CELLS;to++)if(b[to]?.[0]===opposite(c)&&!isRoyal(b[to])){
