@@ -1,5 +1,8 @@
 // Fictional grand-strategy world. Coordinates are abstract game cells.
-export const SIZE=1024,START=2400;
+export const SIZE=50000,START=2400,CHUNK=32;
+const SHIFT=(SIZE-1024)/2;
+const CHUNKS=Math.ceil(SIZE/CHUNK);
+const chunkKey=(x,y)=>Math.floor(y/CHUNK)*CHUNKS+Math.floor(x/CHUNK);
 export const OTHER=s=>s==='w'?'b':'w';
 export const TERRAIN={plain:'Равнина',forest:'Лес',hill:'Холмы',rock:'Горы',swamp:'Болото',water:'Вода',coast:'Берег'};
 export const BUILDINGS={
@@ -38,27 +41,41 @@ const sites=[
  ['capital','Аврора',128,512],['city','Сосновск',180,478],['city','Каменск',218,550],
  ['city','Речной',300,512],['port','Западная гавань',447,512],['city','Северный',340,335],['city','Южный',340,695],['port','Северная бухта',447,335],['port','Южная бухта',447,695]
 ];
-export function createCities(){
+export function createCities(seed=12345){
  const out=[];
  for(const side of ['w','b'])for(let i=0;i<sites.length;i++){
   const [kind,name,x,y]=sites[i];
   out.push({id:side+i,kind,name:side==='w'?name:['Нова','Берёзов','Горный','Озёрный','Восточная гавань','Полярный','Степной','Северный порт','Южный порт'][i],
-   x:side==='w'?x:SIZE-1-x,y,owner:i<3?side:null,home:side,pop:i===0?180:kind==='port'?65:85,
+   x:side==='w'?x+SHIFT:SIZE-1-(x+SHIFT),y:y+SHIFT,owner:i<3?side:null,home:side,pop:i===0?180:kind==='port'?65:85,
    buildings:{},queue:[],stock:{food: i<3?45:12,wood:i<3?35:8,ore:i<3?25:5,goods:i<3?20:3},hp:100});
+ }
+ // Nearby frontier towns make discovery meaningful in the first few rounds.
+ for(const side of ['w','b'])for(let i=0;i<6;i++){
+  const x=SHIFT-180-i*130-Math.floor(hash(i,2,seed)*70),y=SHIFT+512+(i%2?1:-1)*(320+Math.floor(i/2)*170);
+  out.push({id:'uf'+side+i,kind:'city',name:'Форпост '+side.toUpperCase()+'-'+(i+1),x:side==='w'?x:SIZE-1-x,y,owner:null,home:side,pop:50,buildings:{},queue:[],stock:{food:12,wood:8,ore:5,goods:3},hp:100});
+ }
+ for(let gy=0;gy<10;gy++)for(let gx=0;gx<10;gx++){
+  const x=gx*5000+600+Math.floor(hash(gx,gy,seed)*3800),y=gy*5000+600+Math.floor(hash(gy,gx,seed^123)*3800);
+  if(Math.abs(x-SIZE/2)<500)continue;
+  const id='u'+gx+'-'+gy;
+  out.push({id,kind:'city',name:'Поселение '+(gy*10+gx+1),x,y,owner:null,home:x<SIZE/2?'w':'b',pop:45+Math.floor(hash(x,y,seed)*85),buildings:{},queue:[],stock:{food:12,wood:8,ore:5,goods:3},hp:100});
  }
  return out;
 }
 export class WorldMap{
- constructor(seed=12345){this.seed=seed;this.cities=createCities();this.bridges=new Set();}
+ constructor(seed=12345){this.seed=seed;this.cities=createCities(seed);this.bridges=new Set();this.indexCities();}
+ indexCities(){this.cityBuckets=new Map();for(const c of this.cities){const k=chunkKey(c.x,c.y);if(!this.cityBuckets.has(k))this.cityBuckets.set(k,[]);this.cityBuckets.get(k).push(c);}}
+ nearbyCities(x,y){const out=[];for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const a=Math.floor(x/CHUNK)+dx,b=Math.floor(y/CHUNK)+dy;if(a>=0&&b>=0&&a<CHUNKS&&b<CHUNKS)out.push(...(this.cityBuckets.get(b*CHUNKS+a)||[]));}return out;}
  terrain(x,y){
   if(!valid(x,y))return 'water';
   if(this.bridges.has(key(x,y)))return 'coast';
   const ax=Math.min(x,SIZE-1-x);
   // A continuous sea separates the two continents. Ports have guaranteed shore.
-  if(ax>=448)return 'water';
-  for(const c of this.cities)if(Math.abs(c.x-x)<=3&&Math.abs(c.y-y)<=3)return c.kind==='port'?'coast':'plain';
-  if(ax>=440)return 'coast';
-  const a=Math.sin(ax*.026+this.seed*.00013)+Math.cos(y*.021)+Math.sin((ax+y)*.038);
+  if(ax>=SHIFT+448)return 'water';
+  for(const c of this.nearbyCities(x,y))if(Math.abs(c.x-x)<=3&&Math.abs(c.y-y)<=3)return c.kind==='port'?'coast':'plain';
+  if(ax>=SHIFT+440)return 'coast';
+  const lx=ax-SHIFT,ly=y-SHIFT;
+  const a=Math.sin(lx*.026+this.seed*.00013)+Math.cos(ly*.021)+Math.sin((lx+ly)*.038);
   const b=hash(Math.floor(ax/7),Math.floor(y/7),this.seed);
   if(a>2.05)return 'rock';
   if(a>1.25)return 'hill';
@@ -74,8 +91,16 @@ const queueCost=(g,c,b)=>Math.round(BUILDINGS[b].cost*g.market.build/100);
 export class GrandGame{
  constructor(seed=12345){
   this.world=new WorldMap(seed);this.cities=this.world.cities;this.seed=seed;this.units=[];this.routes=[];this.id=1;this.turn='w';this.round=1;
-  this.money={w:START,b:START};this.market={build:100,food:100,goods:100};this.last={w:null,b:null};this.log=[];this.winner=null;
+  this.money={w:START,b:START};this.market={build:100,food:100,goods:100};this.last={w:null,b:null};this.log=[];this.winner=null;this.explored={w:new Set(),b:new Set()};this.revealOwned('w');this.revealOwned('b');
  }
+ reveal(side,x,y,radius){
+  const set=this.explored[side];if(!set)return;
+  for(let cy=Math.max(0,Math.floor((y-radius)/CHUNK));cy<=Math.min(CHUNKS-1,Math.floor((y+radius)/CHUNK));cy++)for(let cx=Math.max(0,Math.floor((x-radius)/CHUNK));cx<=Math.min(CHUNKS-1,Math.floor((x+radius)/CHUNK));cx++){const px=cx*CHUNK+CHUNK/2,py=cy*CHUNK+CHUNK/2;if(Math.hypot(px-x,py-y)<=radius+CHUNK*.72)set.add(cy*CHUNKS+cx);}
+ }
+ revealOwned(side){for(const c of own(this,side))this.reveal(side,c.x,c.y,112);for(const u of this.units.filter(u=>u.side===side&&!u.carriedBy))this.reveal(side,u.x,u.y,this.scoutRadius(u));}
+ scoutRadius(u){return u.kind==='recon'?256:u.kind==='drone'?160:UNITS[u.kind].domain==='air'?112:48;}
+ known(side,x,y){return valid(x,y)&&!!this.explored[side]?.has(chunkKey(x,y));}
+ visible(side,x,y){return this.cities.some(c=>c.owner===side&&dist(c,{x,y})<=112)||this.units.some(u=>u.side===side&&!u.carriedBy&&dist(u,{x,y})<=this.scoutRadius(u));}
  city(id){return this.cities.find(c=>c.id===id);}
  unit(id){return this.units.find(u=>u.id===id);}
  note(s){this.log.push(s);if(this.log.length>150)this.log.shift();}
@@ -137,7 +162,17 @@ export class GrandGame{
    }
    if(!found)return false;
   }
-  u.x=x;u.y=y;u.moved=true;for(const v of this.units.filter(v=>v.carriedBy===u.id)){v.x=x;v.y=y;}u.order=null;return true;
+  const ox=u.x,oy=u.y;u.x=x;u.y=y;u.moved=true;const steps=Math.max(1,Math.ceil(dist({x:ox,y:oy},u)/CHUNK));for(let j=0;j<=steps;j++)this.reveal(u.side,Math.round(ox+(x-ox)*j/steps),Math.round(oy+(y-oy)*j/steps),this.scoutRadius(u));for(const v of this.units.filter(v=>v.carriedBy===u.id)){v.x=x;v.y=y;}u.order=null;return true;
+ }
+ expedition(id,x,y){
+  const u=this.unit(id);if(this.winner||!u||u.side!==this.turn||u.kind!=='recon'||u.training||!valid(x,y))return false;
+  u.order={x,y};return true;
+ }
+ advanceExpedition(u){
+  const dest=u.order;if(!dest||u.moved||u.kind!=='recon')return;
+  const speed=Math.max(1,Math.floor(UNITS[u.kind].speed*(u.supplied===false?.5:1)));
+  const x=u.x+clamp(dest.x-u.x,-speed,speed),y=u.y+clamp(dest.y-u.y,-speed,speed);
+  if(this.move(u.id,x,y)){if(x!==dest.x||y!==dest.y)u.order=dest;}else if(x===u.x&&y===u.y)u.order=null;
  }
  bridge(id,x,y){
   const u=this.unit(id);
@@ -190,6 +225,7 @@ export class GrandGame{
  endTurn(){
   if(this.winner)return false;const side=this.turn;
   let revenue=0,expenses=0,production=0;
+  for(const u of this.units.filter(u=>u.side===side&&u.order))this.advanceExpedition(u);
   for(const c of own(this,side)){
    const tax=Math.floor(c.pop*.20*(.8+hash(c.x,this.round,this.seed)*.4));revenue+=tax;
    const b=c.buildings,foodUse=Math.ceil(c.pop/35);
@@ -220,16 +256,24 @@ export class GrandGame{
    u.moved=false;u.acted=false;
   }
   const balance=this.money[side]+revenue-expenses;this.money[side]=Math.max(0,balance);if(balance<0)for(const u of this.units.filter(u=>u.side===side&&UNITS[u.kind].supply>0))u.supplied=false;this.last[side]={revenue,expenses,production,deficit:Math.max(0,-balance)};
-  this.turn=OTHER(side);if(this.turn==='w'){
+  this.revealOwned(side);this.turn=OTHER(side);if(this.turn==='w'){
    this.round++;
    this.market={build:80+Math.floor(hash(this.round,1,this.seed)*46),food:75+Math.floor(hash(this.round,2,this.seed)*61),goods:85+Math.floor(hash(this.round,3,this.seed)*41)};
   }
   return true;
  }
- snapshot(){return {seed:this.seed,cities:structuredClone(this.cities),units:structuredClone(this.units),routes:structuredClone(this.routes),bridges:[...this.world.bridges],id:this.id,turn:this.turn,round:this.round,money:{...this.money},market:{...this.market},last:structuredClone(this.last),log:this.log.slice(),winner:this.winner};}
+ snapshot(){return {worldSize:SIZE,explored:{w:[...this.explored.w],b:[...this.explored.b]},seed:this.seed,cities:structuredClone(this.cities),units:structuredClone(this.units),routes:structuredClone(this.routes),bridges:[...this.world.bridges],id:this.id,turn:this.turn,round:this.round,money:{...this.money},market:{...this.market},last:structuredClone(this.last),log:this.log.slice(),winner:this.winner};}
  static restore(s){
   const g=new GrandGame(s.seed);for(const k of ['cities','units','routes','id','turn','round','money','market','last','log','winner'])g[k]=structuredClone(s[k]);
-  g.world.cities=g.cities;g.world.bridges=new Set(s.bridges);return g;
+  if(s.worldSize!==SIZE){
+   for(const c of g.cities){c.x+=SHIFT;c.y+=SHIFT;}
+   for(const u of g.units){u.x+=SHIFT;u.y+=SHIFT;}
+   g.cities.push(...createCities(g.seed).filter(c=>c.id.startsWith('u')));
+   g.world.bridges=new Set(s.bridges.map(k=>key(k%1024+SHIFT,Math.floor(k/1024)+SHIFT)));
+  }else g.world.bridges=new Set(s.bridges);
+  g.world.cities=g.cities;g.world.indexCities();
+  g.explored={w:new Set(s.explored?.w||[]),b:new Set(s.explored?.b||[])};
+  if(!s.explored){g.revealOwned('w');g.revealOwned('b');}return g;
  }
 }
 // Simple offline campaign opponent, using only the public game actions.
@@ -267,7 +311,7 @@ export function botTurn(g){
    }continue;
   }
   const enemy=g.units.find(v=>v.side!==s&&!v.carriedBy&&dist(u,v)<=d.range);if(enemy&&g.attack(u.id,enemy.id))continue;
-  const cities=g.cities.filter(c=>c.owner!==s&&c.home===s).sort((a,b)=>dist(u,a)-dist(u,b));
+  const cities=g.cities.filter(c=>c.owner!==s&&c.home===s&&g.known(s,c.x,c.y)).sort((a,b)=>dist(u,a)-dist(u,b));
   const c=cities[0];if(!c||u.kind==='recruit')continue;
   if(g.capture(u.id,c.id))continue;
   const speed=d.speed;

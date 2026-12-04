@@ -1,10 +1,10 @@
-import {SIZE,UNITS,TERRAIN} from './grand-game.mjs';
+import {SIZE,CHUNK,UNITS,TERRAIN} from './grand-game.mjs';
 const colors={plain:'#9da96d',forest:'#476d4e',hill:'#ae9b72',rock:'#797c7b',swamp:'#647d73',water:'#426d8d',coast:'#c5b88c'};
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export class GrandMap{
  constructor(canvas,game,select){
   this.canvas=canvas;this.g=game;this.select=select;this.ctx=canvas.getContext('2d',{alpha:false});
-  this.cx=128;this.cy=512;this.scale=5;this.pointers=new Map();this.frame=0;this.cache=new Map();
+  this.cx=game.city('w0').x;this.cy=game.city('w0').y;this.scale=5;this.pointers=new Map();this.frame=0;this.cache=new Map();
   this.resize=new ResizeObserver(()=>this.fit());this.resize.observe(canvas);
   canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);this.pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY});if(this.pointers.size>1)this.gesture=true;});
   canvas.addEventListener('pointermove',e=>{
@@ -46,7 +46,9 @@ export class GrandMap{
   const step=Math.max(1,Math.ceil(3/s)),x0=Math.max(0,Math.floor((this.cx-w/2/s)/step)*step),y0=Math.max(0,Math.floor((this.cy-h/2/s)/step)*step);
   const x1=Math.min(SIZE,Math.ceil(this.cx+w/2/s)),y1=Math.min(SIZE,Math.ceil(this.cy+h/2/s));
   for(let y=y0;y<y1;y+=step)for(let x=x0;x<x1;x+=step){
-   const t=this.terrain(x,y),[a,b]=this.point(x,y),n=s*step;
+   const [a,b]=this.point(x,y),n=s*step;
+   if(!this.g.known(this.g.turn,x,y)){c.fillStyle='#19282d';c.fillRect(Math.floor(a),Math.floor(b),Math.ceil(n)+1,Math.ceil(n)+1);continue;}
+   const t=this.terrain(x,y);
    c.fillStyle=colors[t];c.fillRect(Math.floor(a),Math.floor(b),Math.ceil(n)+1,Math.ceil(n)+1);
    if(s>=7){
     const shade=(x*17+y*31)%7;c.fillStyle=shade<3?'#00000012':'#ffffff10';c.fillRect(a,b,s,s);
@@ -57,9 +59,12 @@ export class GrandMap{
     if(s>=14){c.strokeStyle='#25302b33';c.strokeRect(a,b,s,s);}
    }
   }
+  // At world scale show discovered chunks even when the terrain sampling skips them.
+  if(s<.12){const count=Math.ceil(SIZE/CHUNK);for(const k of this.g.explored[this.g.turn]){const x=k%count*CHUNK,y=Math.floor(k/count)*CHUNK,[a,b]=this.point(x,y);c.fillStyle='#829174';c.fillRect(a,b,Math.max(1,s*CHUNK),Math.max(1,s*CHUNK));}}
   // Routes are conceptual links, not a physical railway network.
-  for(const r of this.g.routes){const a=this.g.city(r.from),b=this.g.city(r.to);if(!a||!b)continue;const [x,y]=this.point(a.x+.5,a.y+.5),[u,v]=this.point(b.x+.5,b.y+.5);c.strokeStyle=this.g.unit(r.unit)?.kind==='ship'?'#9ae0f8':'#e7d4a0';c.lineWidth=2;c.setLineDash([6,4]);c.beginPath();c.moveTo(x,y);c.lineTo(u,v);c.stroke();c.setLineDash([]);}
+  for(const r of this.g.routes){if(this.g.unit(r.unit)?.side!==this.g.turn)continue;const a=this.g.city(r.from),b=this.g.city(r.to);if(!a||!b)continue;const [x,y]=this.point(a.x+.5,a.y+.5),[u,v]=this.point(b.x+.5,b.y+.5);c.strokeStyle=this.g.unit(r.unit)?.kind==='ship'?'#9ae0f8':'#e7d4a0';c.lineWidth=2;c.setLineDash([6,4]);c.beginPath();c.moveTo(x,y);c.lineTo(u,v);c.stroke();c.setLineDash([]);}
   for(const a of this.g.cities){
+   if(!this.g.known(this.g.turn,a.x,a.y))continue;
    const [x,y]=this.point(a.x+.5,a.y+.5);if(x<-100||x>w+100||y<-40||y>h+40)continue;
    const owner=a.owner==='w'?'#e6b96b':a.owner==='b'?'#79a8ed':'#d6d3bf';
    const n=a.kind==='capital'?9:6;
@@ -67,7 +72,7 @@ export class GrandMap{
    c.font='bold 11px sans-serif';c.textAlign='center';c.fillStyle='#24342f';c.fillText(a.kind==='capital'?'★':a.kind==='port'?'⚓':'■',x,y+4);
    c.font='bold 11px sans-serif';c.strokeStyle='#26352f';c.lineWidth=3;c.strokeText(a.name,x,y+n+13);c.fillStyle='#fff9e6';c.fillText(a.name,x,y+n+13);
   }
-  for(const u of this.g.units){if(u.carriedBy)continue;const n=UNITS[u.kind].size||1;const [x,y]=this.point(u.x+n/2,u.y+n/2);if(x<-50||x>w+50||y<-50||y>h+50)continue;
+  for(const u of this.g.units){if(u.carriedBy||u.side!==this.g.turn&&!this.g.visible(this.g.turn,u.x,u.y))continue;const n=UNITS[u.kind].size||1;const [x,y]=this.point(u.x+n/2,u.y+n/2);if(x<-50||x>w+50||y<-50||y>h+50)continue;
    const d=UNITS[u.kind],r=Math.max(5,s*n*.45);c.fillStyle=u.side==='w'?'#e6b96b':'#79a8ed';c.strokeStyle='#26323a';c.lineWidth=1.5;
    c.beginPath();c.roundRect(x-r,y-r,r*2,r*2,3);c.fill();c.stroke();
    if(s>=2){c.font='bold '+Math.min(14,Math.max(9,r*1.1))+'px sans-serif';c.textAlign='center';c.fillStyle='#172c38';c.fillText(({recruit:'Р',infantry:'П',engineer:'И',tank:'Т',aa:'З',drone:'Д',fighter:'F',bomber:'B',helicopter:'H',transport:'C',recon:'R',train:'Ж',ship:'К'})[u.kind]||'•',x,y+3);}
