@@ -81,3 +81,7 @@ Replaces the earlier 8×8 meme variant with a 16×16 board. No pawns. Both armie
 ## Chaos powers (0.12)
 
 Three filled ranks per side, empty outer ranks 1 and 16, 46 distinct nonroyal types drafted from 48 and mirrored across the center. Orthogonal king (+) starts on h2/h15; diagonal king (×) on i2/i15. Both move one square and are royal. Each side has a one-use remote enemy nonroyal removal and a one-use nonroyal teleport to an empty square or enemy nonroyal capture. Each spends a turn and must leave both own kings safe. Undo restores charges; legal power escapes prevent premature checkmate. The variant bot can use both powers. Classic mode is unaffected. New piece values and balance are provisional.
+
+## Chaos 3D (0.13)
+
+Independent mode alongside the existing 2D game. Three 16×16 levels (768 cells), original mirrored 96-piece formation on the middle level, all planar rules plus one-level vertical steps. Orthogonal king moves along any one axis; diagonal king moves along two axes. Both kings are protected across levels. Single-use powers apply across the volume. Three.js 0.160.1 is bundled offline with its MIT license; WebGL draws real mesh pieces and three boards, with orbit, zoom and raycast selection. Level buttons isolate the active plane; a top-view grid is available on devices without WebGL. Bot calculation runs in a worker. Custom rules, not calibrated Elo; 3D sessions are not persisted. No native Vulkan engine, and physical-device rendering/performance has not been measured.
