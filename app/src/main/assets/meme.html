@@ -1,9 +1,9 @@
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><meta name="theme-color" content="#262522"><title>Мем-шахматы · Dodar</title><link rel="stylesheet" href="./ui.css"><link rel="stylesheet" href="./bots-ui.css"><link rel="stylesheet" href="./meme-game.css"></head>
 <body><main class="meme-main">
-<header class="meme-header"><a href="./index.html">‹ Dodar</a><div><small>НОВЫЕ ПРАВИЛА</small><h1>Мем-шахматы</h1></div><button id="memeReset">Новая</button></header>
+<header class="meme-header"><a href="./index.html">‹ Dodar</a><div><small>ХАОС · 16×16</small><h1>Мем-шахматы</h1></div><button id="memeReset">Новая</button></header>
 <section id="memeSetup" class="meme-setup">
-<h2>Выбери соперника</h2>
+<h2>Выбери соперника</h2><p class="muted small">256 клеток, 14 уникальных случайных фигур и два короля у каждой стороны. Новая расстановка в каждой партии.</p>
 <div class="choice-strip" id="memeOpponent"><button data-mode="bot" aria-pressed="true" class="choice active">С ботом</button><button data-mode="friend" aria-pressed="false" class="choice">С другом</button></div>
 <label>Время на игрока<select id="memeTime"><option value="0">Без времени</option><option value="300">5 минут</option><option value="60">1 минута</option></select></label>
 <label class="coach-check"><input type="checkbox" id="memeRotate">Поворачивать фигуры при смене игрока (вдвоём)</label>
@@ -12,12 +12,12 @@
 </section>
 <section id="memePlay" hidden>
 <div class="meme-player"><strong id="memeBlack">Чёрные</strong><span id="memeBlackClock" class="chess-clock" hidden></span></div>
-<div class="board-shell"><div class="board" id="memeBoard" role="grid" aria-label="Доска мем-шахмат"></div></div>
+<div id="memeViewport" class="meme-viewport"><div class="board-shell"><div class="board" id="memeBoard" role="grid" aria-label="Доска мем-шахмат 16 на 16"></div></div></div><div class="meme-board-tools"><button id="memeZoom" aria-pressed="false">Увеличить</button><div class="meme-pan"><button data-pan="left" aria-label="Влево">←</button><button data-pan="up" aria-label="Вверх">↑</button><button data-pan="down" aria-label="Вниз">↓</button><button data-pan="right" aria-label="Вправо">→</button></div></div>
 <div class="meme-player"><strong id="memeWhite">Белые</strong><span id="memeWhiteClock" class="chess-clock" hidden></span></div>
-<div id="memeStatus" class="meme-status" aria-live="polite"></div>
+<div id="memeSelected" class="meme-selected"></div><div id="memeStatus" class="meme-status" aria-live="polite"></div>
 <div class="button-row"><button id="memeUndo">Отменить ход</button><button id="memeRules">Правила</button></div>
 <div id="memeHistory" class="meme-history" aria-label="История ходов"></div>
 </section>
-<details id="memeLegend" class="panel" open><summary class="panel-heading"><strong>Как ходят новые фигуры</strong><span class="chevron">⌄</span></summary><div id="memeTypes"></div><p class="muted small meme-note">Победа матом. Нельзя оставлять своего короля под шахом. Рокировки и взятия на проходе нет. Пешка превращается в любую из четырёх новых фигур.</p></details>
-<dialog id="memePromotion"><h2>Превращение пешки</h2><div id="memePromotionChoices"></div><button id="memeCancel">Отмена</button></dialog>
+<details id="memeLegend" class="panel" open><summary class="panel-heading"><strong>Как ходят новые фигуры</strong><span class="chevron">⌄</span></summary><div id="memeTypes"></div><p class="muted small meme-note">У каждой стороны два короля. Оба защищены от шаха; если невозможно спасти хотя бы одного, партия проиграна. Короли начинают на h1/i1 и h16/i16. Пешек нет. Каждая сторона получает одинаковый случайный набор из 14 разных фигур, но их позиции перемешиваются независимо.</p></details>
+
 </main><script type="module" src="./meme-ui.mjs"></script></body></html>
