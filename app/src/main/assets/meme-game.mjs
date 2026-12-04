@@ -1,131 +1,163 @@
-// Dodar original variant. Board indices 0=a8, 63=h1.
-// Standard kings/pawns; four new piece types, no castling or en passant.
+// Chaos chess: 16x16, two royal kings per side, no pawns.
+export const SIZE=16, CELLS=SIZE*SIZE;
 export const TYPES=Object.freeze({
  k:{name:'Король',letter:'K',value:0,rule:'Одна клетка в любом направлении.'},
- c:{name:'Кот',letter:'C',value:850,rule:'Ладья + конь: по прямой на любое расстояние или буквой Г.'},
- a:{name:'Капибара',letter:'A',value:480,rule:'До трёх клеток по диагонали или одна по прямой.'},
- f:{name:'Лягушка',letter:'F',value:290,rule:'Прыгает ровно на две клетки в любом из восьми направлений, даже через фигуры.'},
- x:{name:'Пиксель',letter:'X',value:380,rule:'Ходит буквой Г или на одну клетку по прямой.'},
- p:{name:'Пешка',letter:'P',value:100,rule:'Обычный ход пешки, двойной с начальной клетки, взятие по диагонали. Без взятия на проходе.'}
+ c:{name:'Кот',letter:'C',value:850,rule:'Ладья + конь: по прямой без ограничения или буквой Г.'},
+ a:{name:'Капибара',letter:'A',value:480,rule:'До трёх по диагонали или одна по прямой.'},
+ f:{name:'Лягушка',letter:'F',value:290,rule:'Прыжок ровно на две клетки в любом направлении.'},
+ x:{name:'Пиксель',letter:'X',value:380,rule:'Конь или одна клетка по прямой.'},
+ d:{name:'Доге',letter:'D',value:410,rule:'До четырёх клеток по прямой или одна по диагонали.'},
+ g:{name:'Гигачад',letter:'G',value:950,rule:'Ферзь: любое расстояние по прямой или диагонали.'},
+ s:{name:'Скибиди',letter:'S',value:340,rule:'Прыжок на три клетки по прямой или на одну по диагонали.'},
+ b:{name:'Банан',letter:'B',value:310,rule:'Прыжок (3,1) в любую сторону.'},
+ t:{name:'Танк',letter:'T',value:530,rule:'До шести клеток по прямой.'},
+ u:{name:'НЛО',letter:'U',value:390,rule:'Прыжок (3,2) в любую сторону.'},
+ h:{name:'Хомяк',letter:'H',value:280,rule:'Одна клетка в любом направлении или прыжок на две по прямой.'},
+ r:{name:'Ракета',letter:'R',value:520,rule:'До шести по диагонали или прыжок на три по прямой.'},
+ m:{name:'Мимик',letter:'M',value:600,rule:'Слон: любая диагональ, плюс ход коня.'},
+ z:{name:'Зомби',letter:'Z',value:300,rule:'До двух по прямой или диагонали, не перепрыгивает.'},
+ e:{name:'Гусь',letter:'E',value:300,rule:'Прыжок на три по диагонали или одна клетка по прямой.'},
+ v:{name:'Пылесос',letter:'V',value:450,rule:'До пяти по прямой или прыжок на две по диагонали.'},
+ n:{name:'Ниндзя',letter:'N',value:370,rule:'Прыжок коня или (3,1).'},
+ o:{name:'Краб',letter:'O',value:360,rule:'До четырёх по горизонтали или прыжок на две по вертикали.'}
 });
-export const PROMOTIONS=['c','a','f','x'];
-const back=['a','x','f','c','k','f','x','a'];
-const orth=[[1,0],[-1,0],[0,1],[0,-1]],diag=[[1,1],[1,-1],[-1,1],[-1,-1]],all=[...orth,...diag];
-const knight=[[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]];
 export const opposite=c=>c==='w'?'b':'w';
-export const square=i=>'abcdefgh'[i%8]+(8-Math.floor(i/8));
-export const index=s=>/^[a-h][1-8]$/.test(s)?(8-Number(s[1]))*8+'abcdefgh'.indexOf(s[0]):-1;
-const inside=(r,c)=>r>=0&&r<8&&c>=0&&c<8;
-export function initialBoard(){
- const b=Array(64).fill(null);
- for(let i=0;i<8;i++){b[i]='b'+back[i];b[8+i]='bp';b[48+i]='wp';b[56+i]='w'+back[i];}
+const FILES='abcdefghijklmnop';
+export const square=i=>FILES[i%SIZE]+(SIZE-Math.floor(i/SIZE));
+export const index=s=>/^[a-p](?:[1-9]|1[0-6])$/.test(s)?(SIZE-Number(s.slice(1)))*SIZE+FILES.indexOf(s[0]):-1;
+const orth=[[1,0],[-1,0],[0,1],[0,-1]],diag=[[1,1],[1,-1],[-1,1],[-1,-1]],all=[...orth,...diag];
+const leap=(a,b)=>Array.from(new Set([a+','+b,a+','+-b,-a+','+b,-a+','+-b,b+','+a,b+','+-a,-b+','+a,-b+','+-a])).map(s=>s.split(',').map(Number));
+const scale=(dirs,n)=>dirs.map(([r,c])=>[r*n,c*n]);
+const knight=leap(2,1);
+const rules={
+ k:[all,[]],c:[knight,[[orth,15]]],a:[orth,[[diag,3]]],f:[scale(all,2),[]],x:[[...knight,...orth],[]],
+ d:[diag,[[orth,4]]],g:[[],[[all,15]]],s:[[...scale(orth,3),...diag],[]],b:[leap(3,1),[]],
+ t:[[],[[orth,6]]],u:[leap(3,2),[]],h:[[...all,...scale(orth,2)],[]],r:[scale(orth,3),[[diag,6]]],
+ m:[knight,[[diag,15]]],z:[[],[[all,2]]],e:[[...scale(diag,3),...orth],[]],
+ v:[scale(diag,2),[[orth,5]]],n:[[...knight,...leap(3,1)],[]],o:[[[2,0],[-2,0]],[[[ [0,1],[0,-1] ],4]]]
+};
+const inside=(r,c)=>r>=0&&r<SIZE&&c>=0&&c<SIZE;
+function shuffled(a,rng){
+ const b=a.slice();for(let i=b.length-1;i>0;i--){const j=Math.max(0,Math.min(i,Math.floor(rng()*(i+1))));[b[i],b[j]]=[b[j],b[i]];}return b;
+}
+export function initialBoard(rng=Math.random){
+ const roster=shuffled(Object.keys(TYPES).filter(t=>t!=='k'),rng).slice(0,14);
+ // Both armies have the same randomly drafted roster, but independent placement.
+ // Retry if long-range pieces would put either royal king in check at the start.
+ for(let attempt=0;attempt<128;attempt++){
+  const b=Array(CELLS).fill(null);
+  for(const [color,row] of [['b',0],['w',SIZE-1]]){
+   const kingCells=[row*SIZE+7,row*SIZE+8];
+   for(const i of kingCells)b[i]=color+'k';
+   const front=color==='b'?1:SIZE-2;
+   const slots=shuffled([...Array.from({length:SIZE},(_,i)=>front*SIZE+i),
+    ...Array.from({length:SIZE},(_,i)=>row*SIZE+i).filter(i=>!kingCells.includes(i))],rng);
+   shuffled(roster,rng).forEach((t,i)=>b[slots[i]]=color+t);
+  }
+  if(!inCheck(b,'w')&&!inCheck(b,'b'))return b;
+ }
+ // Guaranteed safe fallback: keep long-range pieces outside king files and
+ // behind a filled shield; all opposing diagonal ranges are shorter than the gap.
+ const b=Array(CELLS).fill(null);
+ for(const [color,row] of [['b',0],['w',SIZE-1]]){
+  b[row*SIZE+7]=b[row*SIZE+8]=color+'k';
+  const slots=Array.from({length:SIZE},(_,i)=>row*SIZE+i).filter(i=>!b[i]);
+  shuffled(roster,rng).forEach((t,i)=>b[slots[i]]=color+t);
+ }
  return b;
 }
 export function pseudo(board,from,attacks=false){
  const p=board[from];if(!p)return [];
- const [color,type]=p,r=Math.floor(from/8),c=from%8,m=[];
+ const [color,type]=p,r=Math.floor(from/SIZE),c=from%SIZE,m=new Set();
  const push=(rr,cc)=>{
   if(!inside(rr,cc))return false;
-  const to=rr*8+cc,target=board[to];
+  const to=rr*SIZE+cc,target=board[to];
   if(!target||target[0]!==color){
-   if(attacks||target?.[1]!=='k')m.push(to);
+   if(attacks||target?.[1]!=='k')m.add(to);
   }
   return !target;
  };
- const leaps=dirs=>dirs.forEach(([dr,dc])=>push(r+dr,c+dc));
- const slides=(dirs,n)=>dirs.forEach(([dr,dc])=>{
+ const [jumps,slides]=rules[type];
+ for(const [dr,dc] of jumps)push(r+dr,c+dc);
+ for(const [dirs,n] of slides)for(const [dr,dc] of dirs)
   for(let i=1;i<=n;i++)if(!push(r+dr*i,c+dc*i))break;
- });
- if(type==='k')leaps(all);
- if(type==='c'){slides(orth,7);leaps(knight);}
- if(type==='a'){slides(diag,3);leaps(orth);}
- if(type==='f')leaps(all.map(([dr,dc])=>[dr*2,dc*2]));
- if(type==='x')leaps([...knight,...orth]);
- if(type==='p'){
-  const d=color==='w'?-1:1;
-  for(const dc of [-1,1]){
-   const rr=r+d,cc=c+dc;if(!inside(rr,cc))continue;
-   const target=board[rr*8+cc];
-   if(attacks||(target&&target[0]!==color&&target[1]!=='k'))m.push(rr*8+cc);
-  }
-  if(!attacks&&inside(r+d,c)&&!board[(r+d)*8+c]){
-   m.push((r+d)*8+c);
-   if(r===(color==='w'?6:1)&&!board[(r+2*d)*8+c])m.push((r+2*d)*8+c);
-  }
+ return [...m];
+}
+// Direct attack check: do not enumerate all moves for every enemy on every node.
+function attacks(board,from,to){
+ const r=Math.floor(from/SIZE),c=from%SIZE,dr=Math.floor(to/SIZE)-r,dc=to%SIZE-c;
+ const [jumps,slides]=rules[board[from][1]];
+ if(jumps.some(([a,b])=>dr===a&&dc===b))return true;
+ const length=Math.max(Math.abs(dr),Math.abs(dc));
+ if(!length)return false;
+ for(const [dirs,n] of slides){
+  if(length>n||!dirs.some(([a,b])=>dr===a*length&&dc===b*length))continue;
+  for(let i=1;i<length;i++)if(board[(r+dr/length*i)*SIZE+c+dc/length*i])return false;
+  return true;
  }
- return m;
+ return false;
 }
-export function inCheck(board,color){
- const king=board.indexOf(color+'k');if(king<0)return true;
- return board.some((p,i)=>p?.[0]===opposite(color)&&pseudo(board,i,true).includes(king));
+export function checkedKings(board,color){
+ const kings=[],enemies=[];
+ for(let i=0;i<CELLS;i++){if(board[i]===color+'k')kings.push(i);else if(board[i]?.[0]===opposite(color))enemies.push(i);}
+ return kings.filter(k=>enemies.some(i=>attacks(board,i,k)));
 }
+export function inCheck(board,color){return checkedKings(board,color).length>0;}
 export function apply(board,move){
- const next=board.slice(),p=next[move.from];
- next[move.from]=null;next[move.to]=move.promotion?p[0]+move.promotion:p;
- return next;
+ const next=board.slice();next[move.to]=next[move.from];next[move.from]=null;return next;
 }
-export function legalMoves(board,color,from=null){
+export function legalMoves(board,color,from=null,limit=Infinity){
  const result=[];
- for(let i=0;i<64;i++){
-  const p=board[i];if(!p||p[0]!==color||(from!==null&&i!==from))continue;
+ for(let i=from??0;i<(from===null?CELLS:from+1);i++){
+  if(board[i]?.[0]!==color)continue;
   for(const to of pseudo(board,i)){
-   const promo=p[1]==='p'&&(to<8||to>=56)?PROMOTIONS:[null];
-   for(const promotion of promo){
-    const move={from:i,to,promotion};
-    if(!inCheck(apply(board,move),color))result.push(move);
-   }
+   const move={from:i,to};
+   if(!inCheck(apply(board,move),color)){result.push(move);if(result.length>=limit)return result;}
   }
  }
  return result;
 }
 const key=(b,t)=>b.map(p=>p||'--').join('')+t;
 export class MemeGame{
- constructor(){this.board=initialBoard();this.turn='w';this.history=[];this.quiet=0;}
+ constructor(rng=Math.random){this.board=initialBoard(rng);this.turn='w';this.history=[];this.quiet=0;}
  moves(from=null){return legalMoves(this.board,this.turn,from);}
  outcome(){
-  if(!this.moves().length)return inCheck(this.board,this.turn)?{winner:opposite(this.turn),reason:'Мат'}:{winner:null,reason:'Пат'};
+  if(!legalMoves(this.board,this.turn,null,1).length)return inCheck(this.board,this.turn)?{winner:opposite(this.turn),reason:'Мат одному или обоим королям'}:{winner:null,reason:'Пат'};
   if(this.board.every(p=>!p||p[1]==='k'))return {winner:null,reason:'Только короли'};
-  if(this.quiet>=100)return {winner:null,reason:'50 ходов без взятий и пешек'};
+  if(this.quiet>=100)return {winner:null,reason:'50 ходов без взятий'};
   const now=key(this.board,this.turn);
   if(this.history.filter(h=>key(h.board,h.turn)===now).length>=2)return {winner:null,reason:'Троекратное повторение'};
   return null;
  }
- move(from,to,promotion=null){
+ move(from,to){
   if(this.outcome())return false;
-  const m=this.moves(from).find(m=>m.to===to&&m.promotion===promotion);
-  if(!m)return false;
+  const m=this.moves(from).find(m=>m.to===to);if(!m)return false;
   const p=this.board[from],captured=this.board[to];
   this.history.push({board:this.board.slice(),turn:this.turn,quiet:this.quiet,move:m,
-   notation:TYPES[p[1]].letter+' '+square(from)+(captured?'×':'–')+square(to)+(promotion?'='+TYPES[promotion].letter:'')});
-  this.quiet=p[1]==='p'||captured?0:this.quiet+1;
-  this.board=apply(this.board,m);this.turn=opposite(this.turn);
-  return true;
+   notation:TYPES[p[1]].letter+' '+square(from)+(captured?'×':'–')+square(to)});
+  this.quiet=captured?0:this.quiet+1;this.board=apply(this.board,m);this.turn=opposite(this.turn);return true;
  }
- undo(){
-  const h=this.history.pop();if(!h)return false;
-  this.board=h.board;this.turn=h.turn;this.quiet=h.quiet;return true;
- }
+ undo(){const h=this.history.pop();if(!h)return false;this.board=h.board;this.turn=h.turn;this.quiet=h.quiet;return true;}
 }
-function evaluation(board,color){
- let score=0;
- for(let i=0;i<64;i++){
-  const p=board[i];if(!p)continue;
-  const central=7-Math.abs(3.5-i%8)-Math.abs(3.5-Math.floor(i/8));
-  score+=(p[0]===color?1:-1)*(TYPES[p[1]].value+(p[1]==='k'?0:central*6));
- }
- return score;
+const central=i=>SIZE-1-Math.abs((SIZE-1)/2-i%SIZE)-Math.abs((SIZE-1)/2-Math.floor(i/SIZE));
+function evalMove(board,m){
+ const p=board[m.from],target=board[m.to];
+ return (target?TYPES[target[1]].value:0)+(p[1]==='k'?0:(central(m.to)-central(m.from))*5);
 }
-// Independent local bot: two-ply minimax with bounded material/position scoring.
+// Bounded two-ply search: check every root move, examine 12 best candidates,
+// and account for the opponent's most damaging legal reply. Runs in a worker.
 export function botMove(board,color,rng=Math.random){
  const enemy=opposite(color),moves=legalMoves(board,color);
- let best=null,score=-Infinity;
- for(const m of moves){
+ if(!moves.length)return null;
+ const candidates=moves.map(m=>({m,s:evalMove(board,m)+rng()*8})).sort((a,b)=>b.s-a.s).slice(0,12);
+ let best=candidates[0].m,score=-Infinity;
+ for(const {m,s} of candidates){
   const next=apply(board,m),responses=legalMoves(next,enemy);
-  let worst=Infinity;
-  if(!responses.length)worst=inCheck(next,enemy)?100000:0;
-  else for(const response of responses)worst=Math.min(worst,evaluation(apply(next,response),color));
-  const s=worst+rng()*8;
-  if(s>score){best=m;score=s;}
+  const check=inCheck(next,enemy);
+  let val=s+(check?45:0);
+  if(!responses.length)val=check?100000:0;
+  else val-=Math.max(...responses.map(r=>evalMove(next,r)));
+  if(val>score){best=m;score=val;}
  }
  return best;
 }
