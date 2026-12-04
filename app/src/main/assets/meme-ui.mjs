@@ -114,8 +114,8 @@ function render(){
  board.style.setProperty('--piece-angle',mode==='friend'&&rotate&&game.turn==='b'?'180deg':'0deg');
  const options=ability==='kill'?game.ability('kill'):selected===null?[]:ability==='teleport'?game.ability('teleport',selected):game.moves(selected);
  const canAct=playing&&!ended&&!busy&&(mode==='friend'||game.turn==='w');
- for(const kind of ['kill','teleport']){const el=$('power'+(kind==='kill'?'Kill':'Teleport'));el.disabled=!canAct||!game.powers[game.turn][kind];el.setAttribute('aria-pressed',String(ability===kind));el.querySelector('small').textContent=game.powers[game.turn][kind]?'1/1':'Использовано';}
- for(const c of ['w','b'])$('powers'+c.toUpperCase()).textContent='Удар '+(game.powers[c].kill?'1':'0')+' · Прыжок '+(game.powers[c].teleport?'1':'0');
+ for(const kind of ['kill']){const el=$('power'+(kind==='kill'?'Kill':'Teleport'));el.disabled=!canAct||!game.powers[game.turn][kind];el.setAttribute('aria-pressed',String(ability===kind));el.querySelector('small').textContent=game.powers[game.turn][kind]?'1/1':'Использовано';}
+ for(const c of ['w','b'])$('powers'+c.toUpperCase()).textContent='Удар '+(game.powers[c].kill?'1':'0');
  const last=game.history.at(-1)?.move;
  const checked=new Set(checkedKings(game.board,game.turn));
  $('memeSelected').textContent=ability==='kill'?'Выбери вражескую фигуру для удаления (не короля).':ability==='teleport'?(selected===null?'Выбери свою фигуру (не короля).':'Выбери клетку для телепортации.'):selected!==null&&game.board[selected]?TYPES[game.board[selected][1]].name+' · '+TYPES[game.board[selected][1]].rule:'Выбери фигуру, чтобы увидеть её ходы.';
@@ -162,7 +162,7 @@ function scheduleBot(){
  try{
   worker?.terminate();worker=new Worker('./meme-worker.mjs',{type:'module'});
   worker.onmessage=e=>{worker?.terminate();worker=null;finish(e.data);};
-  worker.onerror=()=>{worker?.terminate();worker=null;if(job===token)finish(game.moves()[0]||game.ability('kill')[0]||game.ability('teleport')[0]||null);};
+  worker.onerror=()=>{worker?.terminate();worker=null;if(job===token)finish(game.moves()[0]||game.ability('kill')[0]||null);};
   worker.postMessage({board:game.board,color:game.turn,powers:game.powers});
  }catch{setTimeout(()=>{if(job===token)finish(botMove(game.board,game.turn,Math.random,game.powers));},0);}
 }
@@ -238,4 +238,4 @@ $('memeZoom').onclick=()=>{const shell=$('memeViewport');shell.classList.toggle(
 
 for(const button of document.querySelectorAll('[data-pan]'))button.onclick=()=>{const v=$('memeViewport');if(!v.classList.contains('zoomed')){$('memeZoom').click();}const d=button.dataset.pan;v.scrollBy({left:d==='left'?-v.clientWidth*.3:d==='right'?v.clientWidth*.3:0,top:d==='up'?-v.clientHeight*.3:d==='down'?v.clientHeight*.3:0,behavior:clock.seconds===60?'instant':'smooth'});};
 
-for(const [id,kind] of [['powerKill','kill'],['powerTeleport','teleport']])$(id).onclick=()=>{if($(id).disabled)return;cancelDrag();ability=ability===kind?null:kind;selected=null;render();};
+for(const [id,kind] of [['powerKill','kill']])$(id).onclick=()=>{if($(id).disabled)return;cancelDrag();ability=ability===kind?null:kind;selected=null;render();};
