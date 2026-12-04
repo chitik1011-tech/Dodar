@@ -166,6 +166,17 @@ test('offline play, Stockfish response, hint and full review', { timeout: 240000
     assert.equal(await firstSquare(),'a8');
     assert.equal(await angle(),'180');
     assert.equal(await page.locator('#autoFlipBtn').getAttribute('aria-pressed'),'true');
+    for(const theme of ['cats','capy','pixel']){
+      await page.locator('#openBotsBtn').click();
+      assert.equal(await page.locator('#pieceChoices [data-pieces]').count(),5);
+      assert.equal(await page.locator('#pieceChoices [data-pieces="'+theme+'"] img').count(),3);
+      await page.locator('#pieceChoices [data-pieces="'+theme+'"]').click();
+      await page.locator('#launchGameBtn').click();
+      assert.equal(await page.locator('#board img.piece').count(),32);
+      assert.equal(await page.locator('[data-square="e1"] .piece').getAttribute('data-piece'),theme+'wk');
+      await page.waitForFunction(()=>[...document.querySelectorAll('#board img.piece')].every(i=>i.complete&&i.naturalWidth>0));
+      await page.screenshot({path:'/tmp/dodar-'+theme+'.png'});
+    }
     await page.setViewportSize({width:320,height:680});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
     await page.setViewportSize({width:393,height:873});
