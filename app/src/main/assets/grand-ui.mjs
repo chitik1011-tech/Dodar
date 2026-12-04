@@ -8,7 +8,7 @@ const SAVE='dodar-grand-v1';
 let g=new GrandGame(),mode='bot',tab='city',cityId='w0',unitId=null,action=null,point=null,view=null,busy=false,worker=null,token=0,message='';
 let saved=null;try{saved=JSON.parse(localStorage.getItem(SAVE)||'null');}catch{}
 $('gContinue').hidden=!saved?.state;
-function persist(){try{localStorage.setItem(SAVE,JSON.stringify({mode,state:g.snapshot()}));}catch{}}
+function persist(){try{saved={mode,state:g.snapshot()};localStorage.setItem(SAVE,JSON.stringify(saved));}catch{}}
 function button(label,sub,fn,disabled=false,id=null){
  const b=document.createElement('button');if(id)b.dataset.action=id;b.disabled=disabled;
  const t=document.createElement('b');t.textContent=label;b.append(t);
@@ -104,7 +104,7 @@ function onMap(x,y){
  if(busy)return;
  const pt={x,y};point=pt;message='';
  const c=g.cities.filter(c=>dist(c,pt)<=Math.max(2,8/view.scale)).sort((a,b)=>dist(a,pt)-dist(b,pt))[0];
- const u=g.units.filter(u=>!u.carriedBy&&dist(u,pt)<=Math.max(1,6/view.scale)).sort((a,b)=>dist(a,pt)-dist(b,pt))[0];
+ const u=g.units.filter(u=>!u.carriedBy&&(dist(u,pt)<=Math.max(1,6/view.scale)||((UNITS[u.kind].size||1)>1&&x>=u.x&&x<u.x+UNITS[u.kind].size&&y>=u.y&&y<u.y+UNITS[u.kind].size))).sort((a,b)=>dist(a,pt)-dist(b,pt))[0];
  if(action&&can()){
   const a=action,fn={move:()=>g.move(unitId,x,y),attack:()=>u&&g.attack(unitId,u.id),capture:()=>c&&g.capture(unitId,c.id),bridge:()=>g.bridge(unitId,x,y),load:()=>u&&g.load(unitId,u.id),unload:()=>g.unload(unitId,x,y)}[a];
   if(fn&&fn()){action=null;message='Действие выполнено';persist();}else message='Недоступно · проверь расстояние, преграды и снабжение';
