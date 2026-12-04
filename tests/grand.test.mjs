@@ -58,3 +58,15 @@ test('exploration is private, expands with scouts, and persists',()=>{
  assert.deepEqual(GrandGame.restore(g.snapshot()).snapshot(),g.snapshot());
  assert.ok(g.cities.length>90);
 });
+test('recon expedition advances in normal turns without teleport and remembers discoveries',()=>{
+ const g=new GrandGame(33),u=g.spawn(g.city('w0'),'recon'),x=u.x,y=u.y;
+ assert.ok(g.expedition(u.id,x-600,y));cycle(g);assert.ok(u.x<x&&u.x>=x-UNITS.recon.speed);assert.ok(u.order);
+ const first=u.x;cycle(g);assert.ok(u.x<first);assert.ok(g.known('w',u.x,u.y));
+ assert.equal(g.expedition(u.id,-1,y),false);
+});
+test('legacy 1024 save migrates coordinates, resources and bridges',()=>{
+ const g=new GrandGame(33),s=g.snapshot();delete s.worldSize;delete s.explored;
+ s.cities=s.cities.filter(c=>!c.id.startsWith('u'));for(const c of s.cities){c.x-=24488;c.y-=24488;}
+ s.bridges=[512*1024+100];s.money.w=1234;
+ const next=GrandGame.restore(s);assert.equal(next.city('w0').x,g.city('w0').x);assert.equal(next.money.w,1234);assert.ok(next.world.bridges.has((512+24488)*SIZE+100+24488));assert.ok(next.known('w',next.city('w0').x,next.city('w0').y));
+});
