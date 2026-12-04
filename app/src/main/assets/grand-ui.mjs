@@ -1,4 +1,4 @@
-import {GrandGame,START,UNITS,BUILDINGS,TERRAIN,OTHER,botTurn} from './grand-game.mjs';
+import {GrandGame,SIZE,CHUNK,START,UNITS,BUILDINGS,TERRAIN,OTHER,botTurn} from './grand-game.mjs';
 import {GrandMap} from './grand-map.mjs';
 const $=id=>document.getElementById(id);
 const sideName=s=>s==='w'?'Аврора':s==='b'?'Нова':'Нейтральный';
@@ -93,6 +93,7 @@ function economyPanel(p){
 function render(){
  $('gFaction').textContent=sideName(g.turn);$('gMoney').textContent=g.money[g.turn]+' ◉';$('gRound').textContent=g.round;
  const l=g.last[g.turn];$('gBalance').textContent=l?(l.revenue-l.expenses>=0?'+':'')+(l.revenue-l.expenses):'—';
+ $('gExplored').textContent='Разведано: '+(g.explored[g.turn].size*CHUNK*CHUNK/ (SIZE*SIZE)*100).toFixed(3)+'% · '+g.cities.filter(c=>g.known(g.turn,c.x,c.y)).length+' поселений';
  $('gMarket').textContent='Рынок: стройка '+g.market.build+'% · еда '+g.market.food+'% · товары '+g.market.goods+'%';
  $('gEnd').disabled=!can();
  $('gStatus').textContent=g.winner?sideName(g.winner)+' победила':busy?'Бот управляет страной…':message||({move:'Нажми на клетку назначения.',attack:'Выбери вражескую фигуру.',capture:'Выбери город рядом с отрядом.',bridge:'Выбери соседнее болото.',load:'Выбери свою фигуру рядом с самолётом.',unload:'Выбери свободную соседнюю клетку.'}[action]||'Выбери город или отряд. Карта: перетаскивание и масштаб.');
@@ -103,12 +104,14 @@ function render(){
 function onMap(x,y){
  if(busy)return;
  const pt={x,y};point=pt;message='';
- const c=g.cities.filter(c=>dist(c,pt)<=Math.max(2,8/view.scale)).sort((a,b)=>dist(a,pt)-dist(b,pt))[0];
- const u=g.units.filter(u=>!u.carriedBy&&(dist(u,pt)<=Math.max(1,6/view.scale)||((UNITS[u.kind].size||1)>1&&x>=u.x&&x<u.x+UNITS[u.kind].size&&y>=u.y&&y<u.y+UNITS[u.kind].size))).sort((a,b)=>dist(a,pt)-dist(b,pt))[0];
+ const known=g.known(g.turn,x,y);
+ if(!known&&!action){message='Неизведанная территория · '+x+', '+y+' · отправь разведку';render();return;}
+ const c=g.cities.filter(c=>g.known(g.turn,c.x,c.y)&&dist(c,pt)<=Math.max(2,8/view.scale)).sort((a,b)=>dist(a,pt)-dist(b,pt))[0];
+ const u=g.units.filter(u=>!u.carriedBy&&(u.side===g.turn||g.visible(g.turn,u.x,u.y))&&(dist(u,pt)<=Math.max(1,6/view.scale)||((UNITS[u.kind].size||1)>1&&x>=u.x&&x<u.x+UNITS[u.kind].size&&y>=u.y&&y<u.y+UNITS[u.kind].size))).sort((a,b)=>dist(a,pt)-dist(b,pt))[0];
  if(action&&can()){
   const a=action,fn={move:()=>g.move(unitId,x,y),attack:()=>u&&g.attack(unitId,u.id),capture:()=>c&&g.capture(unitId,c.id),bridge:()=>g.bridge(unitId,x,y),load:()=>u&&g.load(unitId,u.id),unload:()=>g.unload(unitId,x,y)}[a];
   if(fn&&fn()){action=null;message='Действие выполнено';persist();}else message='Недоступно · проверь расстояние, преграды и снабжение';
- }else if(u&&u.side===g.turn){unitId=u.id;tab='army';}else if(c){cityId=c.id;tab='city';}else message=TERRAIN[g.world.terrain(x,y)]+' · '+x+', '+y;
+ }else if(u&&u.side===g.turn){unitId=u.id;tab='army';}else if(c){cityId=c.id;tab='city';}else message=(known?TERRAIN[g.world.terrain(x,y)]:'Неизведанная территория')+' · '+x+', '+y;
  render();
 }
 function stop(){token++;worker?.terminate();worker=null;busy=false;}
