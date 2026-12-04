@@ -1,12 +1,13 @@
 // Standalone turn-based fictional strategy. No teleportation.
 import {TYPES,initialBoard,isRoyal,opposite,pseudo,SIZE} from './meme-game.mjs';
 export const N=SIZE,CELLS=N*N;
-export const COST={bridge:35,worker:45,recruit:65,tank:240,plane:300,bomb:380};
+export const COST={bridge:35,worker:45,recruit:65,cat:110,frog:75,capy:85,tank:240,plane:300,bomb:380};
 export const xy=i=>[i%N,Math.floor(i/N)];
 export const cell=(x,y)=>Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<N&&y<N?y*N+x:-1;
 export const label=i=>'abcdefghijklmnop'[i%N]+(N-Math.floor(i/N));
 const dirs=[[1,0],[-1,0],[0,1],[0,-1]],around=[...dirs,[1,1],[1,-1],[-1,1],[-1,-1]];
 const distance=(a,b)=>{const [x,y]=xy(a),[u,v]=xy(b);return Math.max(Math.abs(x-u),Math.abs(y-v));};
+const RECRUITS={recruit:'x',cat:'c',frog:'f',capy:'a'};
 export const KINDS={worker:'Рабочий',tank:'Танк 3×3',plane:'Самолёт'};
 export const name=u=>KINDS[u.kind]||TYPES[u.kind]?.name||u.kind;
 export const royal=u=>u&&isRoyal(u.side+u.kind);
@@ -66,6 +67,11 @@ export class Strategy{
   for(const p of this.units)if(p.side!==u.side&&royal(p))b[p.at]=p.side+'x';
   for(const to of pseudo(b,u.at)){
    if(!this.passable(to))continue;
+   // Ground leaps may jump units, but may not bypass wet or rocky terrain.
+   const [tx,ty]=xy(to),steps=Math.max(Math.abs(tx-x),Math.abs(ty-y));
+   let clear=true;
+   for(let j=1;j<steps;j++)if(!this.passable(cell(Math.round(x+(tx-x)*j/steps),Math.round(y+(ty-y)*j/steps)))){clear=false;break;}
+   if(!clear)continue;
    const target=this.unitAt(to);
    if(target?.side===u.side||target?.kind==='tank')continue;
    result.push({kind:'move',id,to});
@@ -84,11 +90,12 @@ export class Strategy{
    const workers=this.units.filter(u=>u.side===this.turn&&u.kind==='worker');
    return this.map.flatMap((t,i)=>t==='swamp'&&workers.some(w=>distance(w.at,i)===1)?[{kind:'bridge',to:i}]:[]);
   }
-  if(!['worker','recruit','tank','plane'].includes(kind))return [];
+  if(!['worker','tank','plane'].includes(kind)&&!Object.hasOwn(RECRUITS,kind))return [];
   return this.map.flatMap((_,i)=>this.home(this.turn,i)&&footprint({kind,at:i}).every(j=>this.home(this.turn,j))&&this.fits({kind,at:i},i)?[{kind:'buy',unit:kind,to:i}]:[]);
  }
  snapshot(){return {map:this.map.slice(),units:this.units.map(u=>({...u})),serial:this.serial,turn:this.turn,money:{...this.money},round:this.round,winner:this.winner};}
  restore(s){Object.assign(this,s);}
+ static from(s){const g=Object.create(Strategy.prototype);g.restore(s);g.history=[];return g;}
  act(a){
   if(!a||this.winner)return false;
   const options=a.kind==='move'?this.moves(a.id):a.kind==='shoot'?this.shots(a.id):a.kind==='buy'?this.purchase(a.unit):['bridge','bomb'].includes(a.kind)?this.purchase(a.kind):a.kind==='wait'?[{kind:'wait'}]:[];
@@ -102,7 +109,7 @@ export class Strategy{
    this.units=this.units.filter(v=>v.id!==target.id);note=name(u)+' × '+name(target);
   }else if(a.kind==='buy'){
    this.money[side]-=COST[a.unit];
-   const kind=a.unit==='recruit'?'x':a.unit;this.add(side,kind,a.to);note='Куплено: '+name({kind});
+   const kind=RECRUITS[a.unit]||a.unit;this.add(side,kind,a.to);note='Куплено: '+name({kind});
   }else if(a.kind==='bridge'){this.money[side]-=COST.bridge;this.map[a.to]='bridge';note='Мост '+label(a.to);}
   else if(a.kind==='bomb'){
    this.money[side]-=COST.bomb;this.units=this.units.filter(v=>royal(v)||v.side===side||!footprint(v).some(i=>distance(a.to,i)<=1));note='Бомба '+label(a.to);
