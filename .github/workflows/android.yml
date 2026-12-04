@@ -39,6 +39,8 @@ jobs:
           unzip -l "$APK" | grep -q 'assets/vendor/chess.mjs'
           unzip -l "$APK" | grep -q 'assets/vendor/three.mjs'
           unzip -l "$APK" | grep -q 'assets/chaos3d.html'
+          unzip -l "$APK" | grep -q 'assets/strategy.html'
+          unzip -l "$APK" | grep -q 'assets/strategy-game.mjs'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -48,6 +50,7 @@ jobs:
             /tmp/dodar-game.png
             /tmp/dodar-smoke.png
             /tmp/dodar-3d.png
+            /tmp/dodar-strategy.png
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         if: always()
