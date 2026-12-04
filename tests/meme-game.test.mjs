@@ -60,7 +60,7 @@ test('royal movement is exactly orthogonal or diagonal and neither can be captur
  assert.deepEqual(checkedKings(apply(p,{from:at('e2'),to:at('f2')}),'w'),[at('e1')]);
  for(const t of ['k','j'])assert.ok(!pseudo(board([['e16','bc'],['e1','w'+t]]),at('e16')).includes(at('e1')));
 });
-test('both powers are independent, consume a turn, protect royals and undo restores charges',()=>{
+test('strike consumes a turn, protects royals; teleport is unavailable',()=>{
  const g=new MemeGame(random(2));
  g.board=board([['a1','wk'],['b1','wj'],['o16','bk'],['p16','bj'],['d4','wx'],['h8','bc'],['j9','ba']]);
  assert.equal(g.ability('kill').some(m=>m.to===at('o16')),false);
@@ -69,9 +69,9 @@ test('both powers are independent, consume a turn, protect royals and undo resto
  assert.ok(g.move(null,at('d4'),'kill'));assert.equal(g.powers.b.kill,false);
  assert.equal(g.ability('kill').length,0);assert.ok(g.undo());assert.equal(g.board[at('d4')],'wx');assert.equal(g.powers.b.kill,true);assert.ok(g.undo());assert.equal(g.powers.w.kill,true);
  assert.equal(g.ability('teleport',at('a1')).length,0);assert.equal(g.ability('teleport',at('b1')).length,0);
- const targets=g.ability('teleport',at('d4'));assert.ok(targets.some(m=>m.to===at('m7')));assert.ok(!targets.some(m=>m.to===at('p16')));
- assert.ok(g.move(at('d4'),at('m7'),'teleport'));assert.equal(g.board[at('m7')],'wx');assert.equal(g.powers.w.teleport,false);assert.ok(g.powers.w.kill);
- assert.ok(g.undo());assert.equal(g.powers.w.teleport,true);assert.equal(g.board[at('d4')],'wx');
+ assert.equal(g.ability('teleport',at('d4')).length,0);
+ assert.equal(g.move(at('d4'),at('m7'),'teleport'),false);
+ assert.equal(g.board[at('d4')],'wx');assert.ok(g.powers.w.kill);
 });
 test('powers cannot expose either king and can escape check',()=>{
  const g=new MemeGame(random(2));g.board=board([['a1','wk'],['b1','wj'],['p15','bk'],['p16','bj'],['a8','wc'],['a16','bg'],['d4','wx']]);
@@ -84,7 +84,7 @@ test('only kings draw and powers count as possible legal escapes',()=>{
  g.board=board([['a16','bk'],['p16','bj'],['a14','wc'],['b15','wc'],['c14','wk'],['p1','wj']]);
  assert.ok(inCheck(g.board,'b'));assert.equal(g.moves().length,0);
  assert.ok(g.ability('kill').length>0);assert.equal(g.outcome(),null);
- g.powers.b.kill=false;g.powers.b.teleport=false;assert.equal(g.outcome()?.winner,'w');
+ g.powers.b.kill=false;assert.equal(g.outcome()?.winner,'w');
  g.board=board([['a16','bk'],['b16','bj'],['a1','wk'],['b1','wj']]);assert.equal(g.outcome()?.winner,null);
 });
 test('legal move and undo restore randomized board',()=>{
