@@ -39,12 +39,15 @@ test('promotion offers all four custom pieces and undo restores position',()=>{
  assert.ok(g.undo());assert.deepEqual(g.board,original);assert.equal(g.turn,'w');
 });
 test('mat and stalemate recognized',()=>{
- const g=new MemeGame();g.turn='b';g.board=board([['a8','bk'],['b7','wc'],['c6','wk']]);
- // Adjacent orthogonal/knight attack by cat, with white king protecting b7.
- g.board=board([['a8','bk'],['a7','wc'],['c7','wc'],['b6','wk']]);
+ const g=new MemeGame();g.turn='b';
+ g.board=board([['a8','bk'],['a6','wc'],['b7','wc'],['c6','wk']]);
+ assert.equal(inCheck(g.board,'b'),true);
+ assert.equal(g.moves().length,0);
  assert.equal(g.outcome()?.reason,'Мат');
- g.board=board([['a8','bk'],['c7','wk'],['b6','wa']]);
- // Verify actual outcome in a simple bare-king draw as well.
+ g.board=board([['a8','bk'],['c7','wk'],['c5','wf']]);
+ assert.equal(inCheck(g.board,'b'),false);
+ assert.equal(g.moves().length,0);
+ assert.equal(g.outcome()?.reason,'Пат');
  g.board=board([['a8','bk'],['h1','wk']]);assert.equal(g.outcome()?.winner,null);
 });
 test('bot returns a legal move without changing the position',()=>{
