@@ -130,13 +130,12 @@ function loadSaved() {
   }
   const history = chess.history({verbose:true});
   lastMove = history.length ? history[history.length - 1] : null;
-  syncFriendOrientation();
 }
 
-function syncFriendOrientation(){
-  if(isFriend()&&settings.autoFlip&&!analysisOn&&!clock.flag&&!chess.isGameOver()){
-    flipped=chess.turn()==='b';
-  }
+// Rotate only the artwork towards the active seat. Board orientation,
+ // square coordinates, clocks and hit testing are independent.
+function pieceAngle(){
+  return isFriend()&&settings.autoFlip&&!analysisOn&&chess.turn()!==(flipped?'b':'w')?180:0;
 }
 function checkTurn() {
   return !analysisOn && !busy && !clock.flag && !chess.isGameOver() && (isFriend() || chess.turn() === myColor);
@@ -184,6 +183,9 @@ const moveUci=move=>move ? move.from+move.to+(move.promotion||'') : null;
 function renderBoard(){
   const game=displayChess(),board=$('board'),fen=game.fen();
   const oldFen=board.dataset.fen,oldFlip=board.dataset.flipped;
+  const angle=pieceAngle(),oldAngle=Number(board.dataset.pieceAngle||0);
+  board.dataset.pieceAngle=String(angle);
+  board.style.setProperty('--piece-angle',angle+'deg');
   const sameOrientation=oldFlip===String(flipped);
   const oldPly=previousReviewIndex;
   const nowPly=analysisOn&&!retryChess?viewIndex:null;
@@ -274,7 +276,10 @@ function renderBoard(){
       if(drop&&drop.to===motion.to){dx=drop.x-(rect.left+rect.width/2);dy=drop.y-(rect.top+rect.height/2);}
       cell.style.zIndex='4';
       target.getAnimations().forEach(anim=>anim.cancel());
-      const anim=target.animate([{transform:'translate3d('+dx+'px,'+dy+'px,0)'},{transform:'translate3d(0,0,0)'}],
+      const anim=target.animate([
+        {transform:'translate3d('+dx+'px,'+dy+'px,0) rotate('+oldAngle+'deg)'},
+        {transform:'translate3d(0,0,0) rotate('+angle+'deg)'}
+      ],
         {duration:drop?180:285,easing:'cubic-bezier(.22,.7,.25,1)'});
       anim.onfinish=anim.oncancel=()=>{cell.style.zIndex='';};
     }
@@ -408,7 +413,7 @@ function refresh() {
   $('autoFlipBtn').hidden=!isFriend();
   $('autoFlipBtn').setAttribute('aria-pressed',String(isFriend()&&settings.autoFlip));
   $('autoFlipBtn').disabled=analysisOn;
-  $('flipBtn').disabled=isFriend()&&settings.autoFlip&&!analysisOn;
+  $('flipBtn').disabled=false;
   document.body.classList.toggle('auto-flip',isFriend()&&settings.autoFlip);
   document.body.classList.toggle('shared-coach',isFriend()&&settings.friendCoach);
   if (analysisOn) {
@@ -470,7 +475,6 @@ function attemptMove(from,to,piece='q') {
   }
   if(!move){toast('Недопустимый ход');return;}
   clock.move(move.color,chess.turn(),chess.isGameOver(),moveAt);
-  syncFriendOrientation();
   selected=null;
   hint=null;failedAutoHint=null;
   if(hintPending){hintPending=null;engine.cancel();}
@@ -492,6 +496,7 @@ function showPromotion(from,to) {
     b.type='button';
     const icon=document.createElement('img');
     icon.src=pieceUrl(retryChess?.turn() || activeColor(),name);
+    icon.style.transform='rotate('+pieceAngle()+'deg)';
     icon.alt=name.toUpperCase();
     icon.draggable=false;
     b.appendChild(icon);
@@ -626,7 +631,6 @@ function undo(){
   clock.undo(plies,chess.turn());
   const all=chess.history({verbose:true});
   lastMove=all.length?all[all.length-1]:null;
-  syncFriendOrientation();
   persist();
   refresh();
 }
@@ -672,7 +676,6 @@ function leaveReview(){
   report=null;
   hint=null;failedAutoHint=null;hintPending=null;
   if(!chess.isGameOver()&&!clock.flag)clock.start(chess.turn());
-  syncFriendOrientation();
   refresh();
   if(!isFriend()&&!clock.flag&&!chess.isGameOver()&&chess.turn()!==myColor)void makeEngineMove(generation);
 }
@@ -921,6 +924,7 @@ boardElement.addEventListener('pointermove',event=>{
     ghost.alt='';
     ghost.draggable=false;
     ghost.className='drag-ghost';
+    state.angle=pieceAngle();
     const size=boardElement.getBoundingClientRect().width/8;
     ghost.style.width=size+'px';
     ghost.style.height=size+'px';
@@ -932,7 +936,7 @@ boardElement.addEventListener('pointermove',event=>{
   }
   if(state.ghost){
     event.preventDefault();
-    state.ghost.style.transform='translate3d('+event.clientX+'px,'+event.clientY+'px,0) translate(-50%,-50%)';
+    state.ghost.style.transform='translate3d('+event.clientX+'px,'+event.clientY+'px,0) translate(-50%,-50%) rotate('+state.angle+'deg)';
   }
 });
 boardElement.addEventListener('pointerup',event=>{
@@ -992,7 +996,7 @@ $('flipBtn').addEventListener('click',()=>{flipped=!flipped;persist();refresh();
 $('autoFlipBtn').addEventListener('click',()=>{
   if(!isFriend()||analysisOn)return;
   settings.autoFlip=!settings.autoFlip;
-  selected=null;syncFriendOrientation();persist();refresh();
+  selected=null;persist();refresh();
 });
 $('reviewBtn').addEventListener('click',()=>analysisOn?leaveReview():enterReview());
 $('exitReviewBtn').addEventListener('click',leaveReview);
