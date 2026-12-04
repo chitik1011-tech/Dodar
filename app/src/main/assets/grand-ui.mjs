@@ -60,6 +60,7 @@ function armyPanel(p){
  const row=el('div',null,'g-bar');p.append(row);
  const set=(a)=>{action=a;message='';render();};
  row.append(button('Движение',null,()=>set('move'),!can()||u.moved||['rail','sea'].includes(d.domain),'move'),button('Атака',null,()=>set('attack'),!can()||u.acted||!d.attack,'attack'),button('Занять город',null,()=>set('capture'),!can()||u.acted||d.domain!=='land'||u.kind==='recruit','capture'));
+ if(u.kind==='recon')row.append(button('Экспедиция',u.order?'Маршрут задан':'Выбрать дальнюю точку',()=>set('expedition'),!can(),'expedition'));
  if(u.kind==='engineer')row.append(button('Мост · 45 ◉',null,()=>set('bridge'),!can()||u.acted,'bridge'));
  if(u.kind==='transport'){row.append(button('Погрузить',null,()=>set('load'),!can()||u.acted,'load'),button('Высадить',null,()=>set('unload'),!can()||u.acted||!g.units.some(v=>v.carriedBy===u.id),'unload'));}
  if(d.capacity)row.append(button('Маршрут',null,()=>{tab='logistics';render();}));
@@ -100,7 +101,7 @@ function render(){
  $('gExplored').textContent='Разведано: '+(g.explored[g.turn].size*CHUNK*CHUNK/ (SIZE*SIZE)*100).toFixed(3)+'% · '+g.cities.filter(c=>g.known(g.turn,c.x,c.y)).length+' поселений';
  $('gMarket').textContent='Рынок: стройка '+g.market.build+'% · еда '+g.market.food+'% · товары '+g.market.goods+'%';
  $('gEnd').disabled=!can();
- $('gStatus').textContent=g.winner?sideName(g.winner)+' победила':busy?'Бот управляет страной…':message||({move:'Нажми на клетку назначения.',attack:'Выбери вражескую фигуру.',capture:'Выбери город рядом с отрядом.',bridge:'Выбери соседнее болото.',load:'Выбери свою фигуру рядом с самолётом.',unload:'Выбери свободную соседнюю клетку.'}[action]||'Выбери город или отряд. Карта: перетаскивание и масштаб.');
+ $('gStatus').textContent=g.winner?sideName(g.winner)+' победила':busy?'Бот управляет страной…':message||({move:'Нажми на клетку назначения.',expedition:'Выбери далёкую точку: разведчик будет лететь туда каждый ход.',attack:'Выбери вражескую фигуру.',capture:'Выбери город рядом с отрядом.',bridge:'Выбери соседнее болото.',load:'Выбери свою фигуру рядом с самолётом.',unload:'Выбери свободную соседнюю клетку.'}[action]||'Выбери город или отряд. Карта: перетаскивание и масштаб.');
  for(const b of $('gTabs').children)b.classList.toggle('active',b.dataset.tab===tab);
  const p=$('gPanel');p.replaceChildren();({city:cityPanel,army:armyPanel,logistics:logisticsPanel,economy:economyPanel}[tab])(p);
  $('gLog').textContent=g.log.slice(-6).reverse().join('\n');view?.setSelection(point);
@@ -113,7 +114,7 @@ function onMap(x,y){
  const c=g.cities.filter(c=>g.known(g.turn,c.x,c.y)&&dist(c,pt)<=Math.max(2,8/view.scale)).sort((a,b)=>dist(a,pt)-dist(b,pt))[0];
  const u=g.units.filter(u=>!u.carriedBy&&(u.side===g.turn||g.visible(g.turn,u.x,u.y))&&(dist(u,pt)<=Math.max(1,6/view.scale)||((UNITS[u.kind].size||1)>1&&x>=u.x&&x<u.x+UNITS[u.kind].size&&y>=u.y&&y<u.y+UNITS[u.kind].size))).sort((a,b)=>dist(a,pt)-dist(b,pt))[0];
  if(action&&can()){
-  const a=action,fn={move:()=>g.move(unitId,x,y),attack:()=>u&&g.attack(unitId,u.id),capture:()=>c&&g.capture(unitId,c.id),bridge:()=>g.bridge(unitId,x,y),load:()=>u&&g.load(unitId,u.id),unload:()=>g.unload(unitId,x,y)}[a];
+  const a=action,fn={move:()=>g.move(unitId,x,y),expedition:()=>g.expedition(unitId,x,y),attack:()=>u&&g.attack(unitId,u.id),capture:()=>c&&g.capture(unitId,c.id),bridge:()=>g.bridge(unitId,x,y),load:()=>u&&g.load(unitId,u.id),unload:()=>g.unload(unitId,x,y)}[a];
   if(fn&&fn()){action=null;message='Действие выполнено';persist();}else message='Недоступно · проверь расстояние, преграды и снабжение';
  }else if(u&&u.side===g.turn){unitId=u.id;tab='army';}else if(c){cityId=c.id;tab='city';}else message=(known?TERRAIN[g.world.terrain(x,y)]:'Неизведанная территория')+' · '+x+', '+y;
  render();
