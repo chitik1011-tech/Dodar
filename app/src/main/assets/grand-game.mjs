@@ -93,7 +93,7 @@ export class GrandGame{
  }
  canTrain(id,k,recruitId=null){
   const c=this.validCity(id),d=UNITS[k],u=this.unit(recruitId);
-  return !!(!this.winner&&c&&d&&c.buildings[d.building]&&c.queue.length<5&&this.money[this.turn]>=this.quoteUnit(k)&&(!d.training||(u&&u.side===this.turn&&u.kind==='recruit'&&dist(u,c)<=3&&!u.training)));
+  return !!(!this.winner&&c&&d&&c.buildings[d.building]&&c.queue.length<5&&this.money[this.turn]>=this.quoteUnit(k)&&(!d.training||(u&&u.side===this.turn&&u.kind==='recruit'&&!u.carriedBy&&dist(u,c)<=3&&!u.training)));
  }
  train(id,k,recruitId=null){
   if(!this.canTrain(id,k,recruitId))return false;
@@ -103,7 +103,7 @@ export class GrandGame{
   this.note(c.name+': подготовка '+UNITS[k].name);return true;
  }
  occupancy(x,y,ignore=null,domain='land'){
-  return this.units.some(u=>u.id!==ignore&&UNITS[u.kind].domain!=='rail'&&UNITS[u.kind].domain===domain&&footprint(u).some(p=>p.x===x&&p.y===y));
+  return this.units.some(u=>!u.carriedBy&&u.id!==ignore&&UNITS[u.kind].domain!=='rail'&&UNITS[u.kind].domain===domain&&footprint(u).some(p=>p.x===x&&p.y===y));
  }
  canStand(u,x,y){
   const d=UNITS[u.kind];
@@ -121,7 +121,7 @@ export class GrandGame{
   return null;
  }
  move(id,x,y){
-  const u=this.unit(id);if(this.winner||!u||u.side!==this.turn||u.moved||u.training||!valid(x,y)||['rail','sea'].includes(UNITS[u.kind].domain)||!this.canStand(u,x,y))return false;
+  const u=this.unit(id);if(this.winner||!u||u.side!==this.turn||u.moved||u.training||u.carriedBy||!valid(x,y)||['rail','sea'].includes(UNITS[u.kind].domain)||!this.canStand(u,x,y))return false;
   if(x===u.x&&y===u.y)return false;
   // Bounded path search within the movement allowance; no obstacle jumping.
   const d=UNITS[u.kind],speed=Math.max(1,Math.floor(d.speed*(u.supplied===false?.5:1)));
@@ -137,7 +137,7 @@ export class GrandGame{
    }
    if(!found)return false;
   }
-  u.x=x;u.y=y;u.moved=true;u.order=null;return true;
+  u.x=x;u.y=y;u.moved=true;for(const v of this.units.filter(v=>v.carriedBy===u.id)){v.x=x;v.y=y;}u.order=null;return true;
  }
  bridge(id,x,y){
   const u=this.unit(id);
@@ -145,15 +145,25 @@ export class GrandGame{
   this.money[this.turn]-=45;this.world.bridges.add(key(x,y));u.acted=true;return true;
  }
  attack(id,target){
-  const u=this.unit(id),v=this.unit(target);if(!u||!v||u.side!==this.turn||v.side===u.side||u.acted||u.training||this.winner)return false;
+  const u=this.unit(id),v=this.unit(target);if(!u||!v||u.side!==this.turn||v.side===u.side||u.acted||u.training||u.carriedBy||v.carriedBy||this.winner)return false;
   const a=UNITS[u.kind],b=UNITS[v.kind];if(!a.attack||dist(u,v)>a.range||a.airOnly&&b.domain!=='air'||b.domain==='air'&&!['air','aa'].includes(a.domain)&&u.kind!=='aa')return false;
   v.hp-=Math.max(1,Math.round(a.attack*(u.supplied===false?.5:1)));u.acted=true;
-  if(v.hp<=0){this.units=this.units.filter(t=>t.id!==v.id);this.routes=this.routes.filter(r=>r.unit!==v.id);this.note(UNITS[v.kind].name+' выбыл из игры');}
+  if(v.hp<=0){this.units=this.units.filter(t=>t.id!==v.id&&t.carriedBy!==v.id);this.routes=this.routes.filter(r=>r.unit!==v.id);this.note(UNITS[v.kind].name+' выбыл из игры');}
   return true;
+ }
+ load(id,passenger){
+  const u=this.unit(id),v=this.unit(passenger);
+  if(this.winner||!u||!v||u.kind!=='transport'||u.side!==this.turn||v.side!==u.side||u.acted||v.training||v.carriedBy||UNITS[v.kind].domain!=='land'||UNITS[v.kind].size||dist(u,v)>2||this.units.some(w=>w.carriedBy===id))return false;
+  v.carriedBy=id;v.x=u.x;v.y=u.y;u.acted=true;return true;
+ }
+ unload(id,x,y){
+  const u=this.unit(id),v=this.units.find(v=>v.carriedBy===id);
+  if(this.winner||!u||!v||u.side!==this.turn||u.acted||dist(u,{x,y})>2||!this.canStand(v,x,y))return false;
+  v.carriedBy=null;v.x=x;v.y=y;v.moved=true;v.acted=true;u.acted=true;return true;
  }
  capture(id,cityId){
   const u=this.unit(id),c=this.city(cityId);
-  if(this.winner||!u||!c||u.side!==this.turn||u.acted||u.training||UNITS[u.kind].domain!=='land'||u.kind==='recruit'||c.owner===u.side||dist(u,c)>2||this.units.some(v=>v.side===OTHER(u.side)&&UNITS[v.kind].domain==='land'&&dist(v,c)<=3))return false;
+  if(this.winner||!u||!c||u.side!==this.turn||u.acted||u.training||u.carriedBy||UNITS[u.kind].domain!=='land'||u.kind==='recruit'||c.owner===u.side||dist(u,c)>2||this.units.some(v=>v.side===OTHER(u.side)&&!v.carriedBy&&UNITS[v.kind].domain==='land'&&dist(v,c)<=3))return false;
   for(const q of c.queue)if(q.recruitId!==null&&q.recruitId!==undefined){const trainee=this.unit(q.recruitId);if(trainee)trainee.training=false;}
   c.owner=u.side;c.queue=[];u.acted=true;for(const r of this.routes.filter(r=>r.from===c.id||r.to===c.id)){const v=this.unit(r.unit);if(v)v.route=null;}this.routes=this.routes.filter(r=>r.from!==c.id&&r.to!==c.id);this.note('Занят город '+c.name);
   if(c.kind==='capital'&&c.home!==u.side)this.winner=u.side;return true;
@@ -228,11 +238,11 @@ export function botTurn(g){
   if(c.queue.length)continue;
   const plan=['farm','barracks','academy','lumber','mine','factory','airfield','station','depot'];
   const b=plan.find(b=>!c.buildings[b]);if(b&&g.build(c.id,b))continue;
-  const recruit=g.units.find(u=>u.side===s&&u.kind==='recruit'&&dist(u,c)<=3&&!u.training);
+  const recruit=g.units.find(u=>u.side===s&&u.kind==='recruit'&&!u.carriedBy&&dist(u,c)<=3&&!u.training);
   if(recruit&&g.train(c.id,'infantry',recruit.id))continue;
   if(g.units.filter(u=>u.side===s).length<35)g.train(c.id,c.buildings.factory?'tank':'recruit');
  }
- for(const u of g.units.filter(u=>u.side===s&&!u.training)){
+ for(const u of g.units.filter(u=>u.side===s&&!u.training&&!u.carriedBy)){
   const enemy=g.units.find(v=>v.side!==s&&dist(u,v)<=UNITS[u.kind].range);if(enemy&&g.attack(u.id,enemy.id))continue;
   const cities=g.cities.filter(c=>c.owner!==s&&c.home===s).sort((a,b)=>dist(u,a)-dist(u,b));const c=cities[0];if(!c)continue;
   if(g.capture(u.id,c.id))continue;
