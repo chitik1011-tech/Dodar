@@ -6,6 +6,10 @@ const resources={food:'Еда',wood:'Дерево',ore:'Руда',goods:'Тов�
 const dist=(a,b)=>Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y));
 const SAVE='dodar-grand-v1';
 let g=new GrandGame(),mode='bot',tab='city',cityId='w0',unitId=null,action=null,point=null,view=null,busy=false,worker=null,token=0,message='';
+let guide=-1;
+const lessons=[['Страна и карта','Нажми «Домой», чтобы вернуться к столице. Перетаскивай карту и меняй масштаб. Серые земли ещё не открыты.'],['Строительство','Во вкладке «Города» выбери столицу и построй ферму и казарму.'],['Завершение хода','Нажимай «Конец хода», чтобы стройки завершились, а налоги пополнили бюджет.'],['Армия','После казармы завербуй новобранца. Учебный центр превращает его в пехоту или инженера.'],['Разведка','Построй аэродром и закажи разведывательный самолёт. Выбери его в армии, нажми «Движение» и отправь в неизвестную область.'],['Логистика','Станции и порты позволяют перевозить ресурсы между городами. Следи за запасами и балансом во вкладке «Экономика».']];
+function guideRender(){const l=lessons[guide];$('gGuide').hidden=!l;if(l){$('gGuideStep').textContent='ОБУЧЕНИЕ '+(guide+1)+' / '+lessons.length;$('gGuideTitle').textContent=l[0];$('gGuideText').textContent=l[1];$('gGuideNext').textContent=guide===lessons.length-1?'Готово':'Далее';}}
+$('gGuideNext').onclick=()=>{guide++;guideRender();};$('gGuideClose').onclick=()=>{guide=-1;guideRender();};
 let saved=null;try{saved=JSON.parse(localStorage.getItem(SAVE)||'null');}catch{}
 $('gContinue').hidden=!saved?.state;
 function persist(){try{saved={mode,state:g.snapshot()};localStorage.setItem(SAVE,JSON.stringify(saved));}catch{}}
@@ -128,7 +132,7 @@ function runBot(){
  catch{setTimeout(()=>{if(job===token){botTurn(g);finish(g.snapshot());}},0);}
 }
 $('gMode').onclick=e=>{const b=e.target.closest('[data-mode]');if(!b)return;mode=b.dataset.mode;for(const x of $('gMode').children)x.classList.toggle('active',x===b);};
-$('gStart').onclick=()=>{stop();g=new GrandGame(Math.floor(Math.random()*1e8));persist();activate();};
+$('gStart').onclick=()=>{stop();g=new GrandGame(Math.floor(Math.random()*1e8));guide=$('gTutorial').checked?0:-1;guideRender();persist();activate();};
 $('gContinue').onclick=()=>{if(!saved?.state)return;stop();mode=saved.mode;g=GrandGame.restore(saved.state);activate();};
 $('gNew').onclick=()=>{persist();stop();saved={mode,state:g.snapshot()};$('gContinue').hidden=false;$('gPlay').hidden=true;$('gSetup').hidden=false;};
 $('gEnd').onclick=()=>{if(!can())return;g.endTurn();unitId=null;action=null;cityId=g.turn+'0';message='';persist();if(mode==='bot'&&g.turn==='b')runBot();else{point=g.city(cityId);view.focus(point.x,point.y,5);render();}};
