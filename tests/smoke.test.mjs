@@ -203,19 +203,7 @@ test('offline play, Stockfish response, hint and full review', { timeout: 300000
     assert.match(await page.locator('#powersW').innerText(),/Удар 0/);
     await page.locator('#memeUndo').click();
     assert.deepEqual(await readBoard(),starting);
-    await page.locator('#powerTeleport').click();
-    await page.locator('#memeBoard [data-square="h2"]').click();
-    assert.equal(await page.locator('#memeBoard .power-target').count(),0);
-    const own=page.locator('#memeBoard [data-piece^="w"]:not([data-piece="wk"]):not([data-piece="wj"])').first();
-    const ownPiece=await own.getAttribute('data-piece');
-    await own.click();
-    const dest=page.locator('#memeBoard .power-target[data-piece=""]').first(),destSquare=await dest.getAttribute('data-square');
-    await dest.click();
-    assert.equal(await page.locator('#memeBoard [data-square="'+destSquare+'"]').getAttribute('data-piece'),ownPiece);
-    assert.match(await page.locator('#powersW').innerText(),/Прыжок 0/);
-    await page.locator('#memeUndo').click();
-    assert.deepEqual(await readBoard(),starting);
-
+    assert.equal(await page.locator('#powerTeleport').count(),0);
     const choose=()=>page.evaluate(async()=>{
       const {legalMoves,square}=await import('./meme-game.mjs');
       const b=[...document.querySelectorAll('#memeBoard .square')].map(c=>c.dataset.piece||null);
@@ -265,6 +253,37 @@ test('offline play, Stockfish response, hint and full review', { timeout: 300000
     assert.equal(await page.locator('#worldGrid [data-cell="'+cell+'"]').getAttribute('data-piece'),pieceType);
     await page.locator('#worldView').click();
     assert.ok(await page.locator('#chaosCanvas').isVisible());
+    assert.equal(await page.locator('#worldTeleport').count(),0);
+    await page.goto('http://127.0.0.1:'+server.address().port+'/assets/index.html');
+    if(!await page.locator('#setupScreen').isVisible())await page.locator('#openBotsBtn').click();
+    await page.locator('#strategyEntry').click();
+    await page.locator('#strMode [data-mode="friend"]').click();
+    await page.locator('#strStart').click();
+    assert.equal(await page.locator('#strBoard .str-cell').count(),256);
+    assert.ok(await page.locator('#strBoard [data-terrain="factory"]').count()>=4);
+    assert.ok(await page.locator('#strBoard [data-terrain="swamp"]').count()>0);
+    await page.locator('#strBoard [data-cell="195"]').click();
+    await page.locator('#strBoard [data-cell="179"]').click();
+    assert.match(await page.locator('#strMoneyW').innerText(),/136/);
+    assert.match(await page.locator('#strIncomeW').innerText(),/36/);
+    await page.locator('#strWait').click();
+    await page.locator('#strShop [data-buy="worker"]').click();
+    await page.locator('#strBoard [data-target="yes"]').first().click();
+    assert.equal(await page.locator('#strBoard [data-kind="worker"][data-side="w"]').count(),3);
+    await page.locator('#strUndo').click();
+    assert.equal(await page.locator('#strBoard [data-kind="worker"][data-side="w"]').count(),2);
+    // Earn enough for a tank without leaving the factory.
+    for(let i=0;i<8;i++){await page.locator('#strWait').click();await page.locator('#strWait').click();}
+    await page.locator('#strShop [data-buy="tank"]').click();
+    await page.locator('#strBoard [data-target="yes"]').first().click();
+    assert.equal(await page.locator('#strBoard [data-kind="tank"][data-side="w"]').count(),9);
+    assert.equal(await page.locator('#strBoard img.tank').count(),1);
+    await page.screenshot({path:'/tmp/dodar-strategy.png'});
+    await page.locator('#strView').click();
+    await page.waitForFunction(()=>document.querySelector('#strCanvas')&&!document.querySelector('#strScene').hidden,null,{timeout:30000});
+    await page.locator('#strOrbit').click();
+    await page.locator('#strView').click();
+    assert.ok(await page.locator('#strViewport').isVisible());
     assert.deepEqual(pageErrors,[]);
   } finally {
     if(browser) await browser.close();
