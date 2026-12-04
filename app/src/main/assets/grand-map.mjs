@@ -67,8 +67,8 @@ export class GrandMap{
    c.font='bold 11px sans-serif';c.textAlign='center';c.fillStyle='#24342f';c.fillText(a.kind==='capital'?'★':a.kind==='port'?'⚓':'■',x,y+4);
    c.font='bold 11px sans-serif';c.strokeStyle='#26352f';c.lineWidth=3;c.strokeText(a.name,x,y+n+13);c.fillStyle='#fff9e6';c.fillText(a.name,x,y+n+13);
   }
-  for(const u of this.g.units){if(u.carriedBy)continue;const [x,y]=this.point(u.x+.5,u.y+.5);if(x<-50||x>w+50||y<-50||y>h+50)continue;
-   const d=UNITS[u.kind],n=d.size||1,r=Math.max(5,s*n*.45);c.fillStyle=u.side==='w'?'#e6b96b':'#79a8ed';c.strokeStyle='#26323a';c.lineWidth=1.5;
+  for(const u of this.g.units){if(u.carriedBy)continue;const n=UNITS[u.kind].size||1;const [x,y]=this.point(u.x+n/2,u.y+n/2);if(x<-50||x>w+50||y<-50||y>h+50)continue;
+   const d=UNITS[u.kind],r=Math.max(5,s*n*.45);c.fillStyle=u.side==='w'?'#e6b96b':'#79a8ed';c.strokeStyle='#26323a';c.lineWidth=1.5;
    c.beginPath();c.roundRect(x-r,y-r,r*2,r*2,3);c.fill();c.stroke();
    if(s>=2){c.font='bold '+Math.min(14,Math.max(9,r*1.1))+'px sans-serif';c.textAlign='center';c.fillStyle='#172c38';c.fillText(({recruit:'Р',infantry:'П',engineer:'И',tank:'Т',aa:'З',drone:'Д',fighter:'F',bomber:'B',helicopter:'H',transport:'C',recon:'R',train:'Ж',ship:'К'})[u.kind]||'•',x,y+3);}
    if(s>=5){c.fillStyle='#20332b';c.fillRect(x-r,y+r+2,r*2,3);c.fillStyle=u.supplied===false?'#e8a34f':'#a7d486';c.fillRect(x-r,y+r+2,r*2*Math.max(0,u.hp/d.hp),3);}
