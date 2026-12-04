@@ -11,7 +11,7 @@ const types = {'.html':'text/html','.mjs':'text/javascript','.js':'text/javascri
 const EXE = process.env.CHROME_BIN ||
   ['/usr/bin/google-chrome','/usr/bin/chromium','/usr/bin/chromium-browser'].find(existsSync);
 
-test('offline play, Stockfish response, hint and full review', { timeout: 300000 }, async () => {
+test('offline play, Stockfish response, hint and full review', { timeout: 360000 }, async () => {
   assert.ok(EXE, 'Chrome/Chromium browser must be installed to smoke-test the APK web UI');
   const server = createServer((req,res)=>{
     const pathname = new URL(req.url,'http://127.0.0.1').pathname;
@@ -284,6 +284,30 @@ test('offline play, Stockfish response, hint and full review', { timeout: 300000
     await page.locator('#strOrbit').click();
     await page.locator('#strView').click();
     assert.ok(await page.locator('#strViewport').isVisible());
+    await page.goto('http://127.0.0.1:'+server.address().port+'/assets/index.html');
+    if(!await page.locator('#setupScreen').isVisible())await page.locator('#openBotsBtn').click();
+    await page.locator('#grandEntry').click();
+    await page.locator('#gMode [data-mode="friend"]').click();
+    await page.locator('#gStart').click();
+    assert.match(await page.locator('#gMoney').innerText(),/2400/);
+    assert.ok(await page.locator('#gMap').isVisible());
+    await page.locator('#gOverview').click();
+    await page.locator('#gCapital').click();
+    await page.locator('#gPanel [data-action="build-barracks"]').click();
+    assert.match(await page.locator('#gPanel').innerText(),/Казарма · 2 ход/);
+    for(let i=0;i<2;i++){await page.locator('#gEnd').click();await page.locator('#gEnd').click();}
+    await page.locator('#gPanel [data-action="train-recruit"]').click();
+    await page.locator('#gEnd').click();await page.locator('#gEnd').click();
+    await page.locator('#gTabs [data-tab="army"]').click();
+    assert.match(await page.locator('#gPanel').innerText(),/Новобранец #/);
+    await page.locator('#gTabs [data-tab="logistics"]').click();
+    assert.match(await page.locator('#gPanel').innerText(),/Маршруты/);
+    await page.locator('#gTabs [data-tab="city"]').click();
+    await page.screenshot({path:'/tmp/dodar-grand.png'});
+    await page.reload();
+    await page.locator('#gContinue').click();
+    await page.locator('#gTabs [data-tab="army"]').click();
+    assert.match(await page.locator('#gPanel').innerText(),/Новобранец #/);
     assert.deepEqual(pageErrors,[]);
   } finally {
     if(browser) await browser.close();

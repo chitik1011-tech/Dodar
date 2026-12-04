@@ -1,0 +1,280 @@
+// Fictional grand-strategy world. Coordinates are abstract game cells.
+export const SIZE=1024,START=2400;
+export const OTHER=s=>s==='w'?'b':'w';
+export const TERRAIN={plain:'Равнина',forest:'Лес',hill:'Холмы',rock:'Горы',swamp:'Болото',water:'Вода',coast:'Берег'};
+export const BUILDINGS={
+ farm:{name:'Ферма',cost:140,time:2,upkeep:4},
+ lumber:{name:'Лесопилка',cost:170,time:2,upkeep:5},
+ mine:{name:'Шахта',cost:220,time:3,upkeep:8},
+ factory:{name:'Завод',cost:420,time:3,upkeep:14},
+ barracks:{name:'Казарма',cost:180,time:2,upkeep:6},
+ academy:{name:'Учебный центр',cost:240,time:3,upkeep:9},
+ station:{name:'Ж/д станция',cost:260,time:2,upkeep:8},
+ port:{name:'Порт',cost:300,time:3,upkeep:10},
+ airfield:{name:'Аэродром',cost:440,time:3,upkeep:16},
+ depot:{name:'Склад',cost:160,time:2,upkeep:5}
+};
+export const UNITS={
+ recruit:{name:'Новобранец',cost:65,time:1,building:'barracks',domain:'land',speed:9,hp:30,attack:4,range:1,upkeep:2,supply:1},
+ infantry:{name:'Пехота',cost:90,time:2,building:'academy',domain:'land',speed:12,hp:65,attack:15,range:2,upkeep:4,supply:2,training:true},
+ engineer:{name:'Инженеры',cost:120,time:2,building:'academy',domain:'land',speed:12,hp:55,attack:7,range:1,upkeep:5,supply:2,training:true},
+ tank:{name:'Танк 3×3',cost:360,time:3,building:'factory',domain:'land',speed:18,hp:150,attack:34,range:4,upkeep:14,supply:5,size:3},
+ aa:{name:'ПВО',cost:270,time:3,building:'factory',domain:'land',speed:12,hp:85,attack:30,range:6,upkeep:10,supply:3,airOnly:true},
+ drone:{name:'Дрон',cost:120,time:2,building:'airfield',domain:'air',speed:42,hp:25,attack:8,range:3,upkeep:5,supply:1},
+ fighter:{name:'Истребитель',cost:430,time:3,building:'airfield',domain:'air',speed:90,hp:85,attack:32,range:5,upkeep:18,supply:5},
+ bomber:{name:'Бомбардировщик',cost:520,time:4,building:'airfield',domain:'air',speed:64,hp:95,attack:42,range:4,upkeep:22,supply:7},
+ helicopter:{name:'Вертолёт',cost:290,time:3,building:'airfield',domain:'air',speed:48,hp:70,attack:21,range:3,upkeep:12,supply:4},
+ transport:{name:'Транспортный самолёт',cost:330,time:3,building:'airfield',domain:'air',speed:72,hp:85,attack:0,range:0,upkeep:13,supply:3,carrier:true},
+ recon:{name:'Разведывательный самолёт',cost:250,time:2,building:'airfield',domain:'air',speed:78,hp:55,attack:0,range:0,upkeep:9,supply:2},
+ train:{name:'Грузовой поезд',cost:220,time:2,building:'station',domain:'rail',speed:50,hp:100,attack:0,range:0,upkeep:8,supply:0,capacity:45},
+ ship:{name:'Грузовой корабль',cost:310,time:3,building:'port',domain:'sea',speed:38,hp:110,attack:0,range:0,upkeep:11,supply:0,capacity:70}
+};
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const hash=(x,y,s)=>{let n=Math.imul(x+17,374761393)^Math.imul(y+71,668265263)^s;n=Math.imul(n^(n>>>13),1274126177);return ((n^(n>>>16))>>>0)/4294967296;};
+const dist=(a,b)=>Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y));
+const key=(x,y)=>y*SIZE+x;
+const valid=(x,y)=>Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<SIZE&&y<SIZE;
+const sites=[
+ ['capital','Аврора',128,512],['city','Сосновск',180,478],['city','Каменск',218,550],
+ ['city','Речной',300,512],['port','Западная гавань',447,512],['city','Северный',340,335],['city','Южный',340,695],['port','Северная бухта',447,335],['port','Южная бухта',447,695]
+];
+export function createCities(){
+ const out=[];
+ for(const side of ['w','b'])for(let i=0;i<sites.length;i++){
+  const [kind,name,x,y]=sites[i];
+  out.push({id:side+i,kind,name:side==='w'?name:['Нова','Берёзов','Горный','Озёрный','Восточная гавань','Полярный','Степной','Северный порт','Южный порт'][i],
+   x:side==='w'?x:SIZE-1-x,y,owner:i<3?side:null,home:side,pop:i===0?180:kind==='port'?65:85,
+   buildings:{},queue:[],stock:{food: i<3?45:12,wood:i<3?35:8,ore:i<3?25:5,goods:i<3?20:3},hp:100});
+ }
+ return out;
+}
+export class WorldMap{
+ constructor(seed=12345){this.seed=seed;this.cities=createCities();this.bridges=new Set();}
+ terrain(x,y){
+  if(!valid(x,y))return 'water';
+  if(this.bridges.has(key(x,y)))return 'coast';
+  const ax=Math.min(x,SIZE-1-x);
+  // A continuous sea separates the two continents. Ports have guaranteed shore.
+  if(ax>=448)return 'water';
+  for(const c of this.cities)if(Math.abs(c.x-x)<=3&&Math.abs(c.y-y)<=3)return c.kind==='port'?'coast':'plain';
+  if(ax>=440)return 'coast';
+  const a=Math.sin(ax*.026+this.seed*.00013)+Math.cos(y*.021)+Math.sin((ax+y)*.038);
+  const b=hash(Math.floor(ax/7),Math.floor(y/7),this.seed);
+  if(a>2.05)return 'rock';
+  if(a>1.25)return 'hill';
+  if(a< -1.65)return 'swamp';
+  if(b>.43||a<-.65)return 'forest';
+  return 'plain';
+ }
+}
+export const footprint=(u,x=u.x,y=u.y)=>{const n=UNITS[u.kind].size||1,out=[];for(let j=0;j<n;j++)for(let i=0;i<n;i++)out.push({x:x+i,y:y+j});return out;};
+const stockTotal=c=>Object.values(c.stock).reduce((a,b)=>a+b,0);
+const own=(g,s)=>g.cities.filter(c=>c.owner===s);
+const queueCost=(g,c,b)=>Math.round(BUILDINGS[b].cost*g.market.build/100);
+export class GrandGame{
+ constructor(seed=12345){
+  this.world=new WorldMap(seed);this.cities=this.world.cities;this.seed=seed;this.units=[];this.routes=[];this.id=1;this.turn='w';this.round=1;
+  this.money={w:START,b:START};this.market={build:100,food:100,goods:100};this.last={w:null,b:null};this.log=[];this.winner=null;
+ }
+ city(id){return this.cities.find(c=>c.id===id);}
+ unit(id){return this.units.find(u=>u.id===id);}
+ note(s){this.log.push(s);if(this.log.length>150)this.log.shift();}
+ validCity(id){const c=this.city(id);return c?.owner===this.turn?c:null;}
+ quoteBuild(b){return BUILDINGS[b]?Math.round(BUILDINGS[b].cost*this.market.build/100):Infinity;}
+ quoteUnit(k){return UNITS[k]?Math.round(UNITS[k].cost*this.market.goods/100):Infinity;}
+ canBuild(id,b){
+  const c=this.validCity(id),d=BUILDINGS[b];
+  return !!(!this.winner&&c&&d&&!c.buildings[b]&&!c.queue.some(q=>q.kind==='build'&&q.type===b)&&c.queue.length<5&&this.money[this.turn]>=this.quoteBuild(b)&&(b!=='port'||c.kind==='port'));
+ }
+ build(id,b){
+  if(!this.canBuild(id,b))return false;
+  const c=this.city(id),cost=this.quoteBuild(b);this.money[this.turn]-=cost;
+  c.queue.push({kind:'build',type:b,left:BUILDINGS[b].time});this.note(c.name+': строительство '+BUILDINGS[b].name);return true;
+ }
+ canTrain(id,k,recruitId=null){
+  const c=this.validCity(id),d=UNITS[k],u=this.unit(recruitId);
+  return !!(!this.winner&&c&&d&&c.buildings[d.building]&&c.queue.length<5&&this.money[this.turn]>=this.quoteUnit(k)&&(!d.training||(u&&u.side===this.turn&&u.kind==='recruit'&&!u.carriedBy&&dist(u,c)<=3&&!u.training)));
+ }
+ train(id,k,recruitId=null){
+  if(!this.canTrain(id,k,recruitId))return false;
+  const c=this.city(id);this.money[this.turn]-=this.quoteUnit(k);
+  if(UNITS[k].training)this.unit(recruitId).training=true;
+  c.queue.push({kind:'unit',type:k,left:UNITS[k].time,recruitId:UNITS[k].training?recruitId:null});
+  this.note(c.name+': подготовка '+UNITS[k].name);return true;
+ }
+ occupancy(x,y,ignore=null,domain='land'){
+  return this.units.some(u=>!u.carriedBy&&u.id!==ignore&&UNITS[u.kind].domain!=='rail'&&UNITS[u.kind].domain===domain&&footprint(u).some(p=>p.x===x&&p.y===y));
+ }
+ canStand(u,x,y){
+  const d=UNITS[u.kind];
+  return footprint(u,x,y).every(p=>valid(p.x,p.y)&&!this.occupancy(p.x,p.y,u.id,d.domain)&&
+   (d.domain==='air'||d.domain==='rail'||(d.domain==='sea'?this.world.terrain(p.x,p.y)==='water':!['water','rock','swamp'].includes(this.world.terrain(p.x,p.y)))));
+ }
+ spawn(c,k){
+  const d=UNITS[k],u={id:this.id,kind:k,side:c.owner,x:c.x,y:c.y,hp:d.hp,moved:false,acted:false,training:false,route:null,order:null};
+  // Rails and ships are abstract transport fleet assets assigned to routes.
+  if(d.domain==='rail'||d.domain==='sea'){this.id++;this.units.push(u);return u;}
+  for(let r=1;r<=8;r++)for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){
+   if(Math.max(Math.abs(dx),Math.abs(dy))!==r)continue;
+   if(this.canStand(u,c.x+dx,c.y+dy)){u.x=c.x+dx;u.y=c.y+dy;this.id++;this.units.push(u);return u;}
+  }
+  return null;
+ }
+ move(id,x,y){
+  const u=this.unit(id);if(this.winner||!u||u.side!==this.turn||u.moved||u.training||u.carriedBy||!valid(x,y)||['rail','sea'].includes(UNITS[u.kind].domain)||!this.canStand(u,x,y))return false;
+  if(x===u.x&&y===u.y)return false;
+  // Bounded path search within the movement allowance; no obstacle jumping.
+  const d=UNITS[u.kind],speed=Math.max(1,Math.floor(d.speed*(u.supplied===false?.5:1)));
+  if(dist(u,{x,y})>speed)return false;
+  if(d.domain!=='air'){
+   const q=[{x:u.x,y:u.y,n:0}],seen=new Set([key(u.x,u.y)]);let found=false;
+   for(let j=0;j<q.length;j++){
+    const p=q[j];if(p.x===x&&p.y===y){found=true;break;}if(p.n>=speed)continue;
+    for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+     const a=p.x+dx,b=p.y+dy,k=key(a,b);if(!valid(a,b)||seen.has(k)||!this.canStand(u,a,b))continue;
+     seen.add(k);q.push({x:a,y:b,n:p.n+1});
+    }
+   }
+   if(!found)return false;
+  }
+  u.x=x;u.y=y;u.moved=true;for(const v of this.units.filter(v=>v.carriedBy===u.id)){v.x=x;v.y=y;}u.order=null;return true;
+ }
+ bridge(id,x,y){
+  const u=this.unit(id);
+  if(this.winner||!u||u.side!==this.turn||u.kind!=='engineer'||u.acted||!valid(x,y)||dist(u,{x,y})>1||this.world.terrain(x,y)!=='swamp'||this.money[this.turn]<45)return false;
+  this.money[this.turn]-=45;this.world.bridges.add(key(x,y));u.acted=true;return true;
+ }
+ attack(id,target){
+  const u=this.unit(id),v=this.unit(target);if(!u||!v||u.side!==this.turn||v.side===u.side||u.acted||u.training||u.carriedBy||v.carriedBy||this.winner)return false;
+  const a=UNITS[u.kind],b=UNITS[v.kind];if(!a.attack||dist(u,v)>a.range||a.airOnly&&b.domain!=='air'||b.domain==='air'&&!['air','aa'].includes(a.domain)&&u.kind!=='aa')return false;
+  v.hp-=Math.max(1,Math.round(a.attack*(u.supplied===false?.5:1)));u.acted=true;
+  if(v.hp<=0){this.units=this.units.filter(t=>t.id!==v.id&&t.carriedBy!==v.id);this.routes=this.routes.filter(r=>r.unit!==v.id);this.note(UNITS[v.kind].name+' выбыл из игры');}
+  return true;
+ }
+ load(id,passenger){
+  const u=this.unit(id),v=this.unit(passenger);
+  if(this.winner||!u||!v||u.kind!=='transport'||u.side!==this.turn||v.side!==u.side||u.acted||v.training||v.carriedBy||UNITS[v.kind].domain!=='land'||UNITS[v.kind].size||dist(u,v)>2||this.units.some(w=>w.carriedBy===id))return false;
+  v.carriedBy=id;v.x=u.x;v.y=u.y;u.acted=true;return true;
+ }
+ unload(id,x,y){
+  const u=this.unit(id),v=this.units.find(v=>v.carriedBy===id);
+  if(this.winner||!u||!v||u.side!==this.turn||u.acted||dist(u,{x,y})>2||!this.canStand(v,x,y))return false;
+  v.carriedBy=null;v.x=x;v.y=y;v.moved=true;v.acted=true;u.acted=true;return true;
+ }
+ capture(id,cityId){
+  const u=this.unit(id),c=this.city(cityId);
+  if(this.winner||!u||!c||u.side!==this.turn||u.acted||u.training||u.carriedBy||UNITS[u.kind].domain!=='land'||u.kind==='recruit'||c.owner===u.side||dist(u,c)>2||this.units.some(v=>v.side===OTHER(u.side)&&!v.carriedBy&&UNITS[v.kind].domain==='land'&&dist(v,c)<=3))return false;
+  for(const q of c.queue)if(q.recruitId!==null&&q.recruitId!==undefined){const trainee=this.unit(q.recruitId);if(trainee)trainee.training=false;}
+  c.owner=u.side;c.queue=[];u.acted=true;for(const r of this.routes.filter(r=>r.from===c.id||r.to===c.id)){const v=this.unit(r.unit);if(v)v.route=null;}this.routes=this.routes.filter(r=>r.from!==c.id&&r.to!==c.id);this.note('Занят город '+c.name);
+  if(c.kind==='capital'&&c.home!==u.side)this.winner=u.side;return true;
+ }
+ route(id,from,to,resource='goods'){
+  const u=this.unit(id),a=this.validCity(from),b=this.validCity(to),d=u&&UNITS[u.kind];
+  if(this.winner||!u||u.side!==this.turn||!a||!b||a===b||!['food','wood','ore','goods'].includes(resource)||!d.capacity||u.route!==null)return false;
+  const sea=d.domain==='sea',facility=sea?'port':'station';
+  if(!a.buildings[facility]||!b.buildings[facility]||u.x!==a.x||u.y!==a.y||(!sea&&a.home!==b.home))return false;
+  const r={id:this.id++,unit:u.id,from,to,resource,left:0,cargo:0};
+  this.routes.push(r);u.route=r.id;return true;
+ }
+ stopRoute(id){
+  const u=this.unit(id);if(!u||u.side!==this.turn||u.route===null)return false;
+  this.routes=this.routes.filter(r=>r.id!==u.route);u.route=null;return true;
+ }
+ marketSell(id,resource,amount=10){
+  const c=this.validCity(id);if(this.winner||!c||!['food','wood','ore','goods'].includes(resource)||!Number.isInteger(amount)||amount<1||amount>50||c.stock[resource]<amount)return false;
+  const p=resource==='food'?this.market.food:resource==='goods'?this.market.goods:Math.round((this.market.build+this.market.goods)/2);
+  c.stock[resource]-=amount;this.money[this.turn]+=Math.floor(amount*p/100*2);return true;
+ }
+ // Turn simulation: fluctuating market, finite inventories, consumption,
+ // maintenance, sequential construction queues and cargo in transit.
+ endTurn(){
+  if(this.winner)return false;const side=this.turn;
+  let revenue=0,expenses=0,production=0;
+  for(const c of own(this,side)){
+   const tax=Math.floor(c.pop*.20*(.8+hash(c.x,this.round,this.seed)*.4));revenue+=tax;
+   const b=c.buildings,foodUse=Math.ceil(c.pop/35);
+   c.stock.food+=b.farm?18:2;c.stock.wood+=b.lumber?12:0;c.stock.ore+=b.mine?10:0;
+   if(b.factory&&c.stock.ore>=4&&c.stock.wood>=2){c.stock.ore-=4;c.stock.wood-=2;c.stock.goods+=12;production+=12;}
+   const food=Math.min(c.stock.food,foodUse);c.stock.food-=food;c.pop=clamp(c.pop+(food===foodUse?1:-2),25,300);
+   for(const k of Object.keys(b))expenses+=BUILDINGS[k].upkeep;
+   const q=c.queue[0];
+   if(q){q.left=Math.max(0,q.left-1);if(q.left===0){
+    if(q.kind==='build'){c.buildings[q.type]=true;c.queue.shift();this.note(c.name+': готово '+BUILDINGS[q.type].name);}
+    else if(q.recruitId!==null){const u=this.unit(q.recruitId);if(u){u.kind=q.type;u.hp=UNITS[q.type].hp;u.training=false;}c.queue.shift();}
+    else if(this.spawn(c,q.type)){c.queue.shift();this.note(c.name+': готово '+UNITS[q.type].name);}
+   }}
+   const cap=b.depot?350:140;for(const k of Object.keys(c.stock))c.stock[k]=Math.min(cap,c.stock[k]);
+  }
+  for(const r of this.routes.slice()){
+   const u=this.unit(r.unit),a=this.city(r.from),b=this.city(r.to);
+   if(!u||u.side!==side)continue;
+   if(a.owner!==side||b.owner!==side){u.route=null;this.routes=this.routes.filter(v=>v.id!==r.id);continue;}
+   if(r.left>0){r.left--;if(r.left===0){b.stock[r.resource]=Math.min(b.buildings.depot?350:140,b.stock[r.resource]+r.cargo);r.cargo=0;}}
+   else{r.cargo=Math.min(UNITS[u.kind].capacity,a.stock[r.resource]);a.stock[r.resource]-=r.cargo;if(r.cargo)r.left=Math.max(1,Math.ceil(dist(a,b)/UNITS[u.kind].speed));}
+  }
+  for(const u of this.units.filter(u=>u.side===side)){
+   const d=UNITS[u.kind];expenses+=d.upkeep;
+   const c=own(this,side).filter(c=>dist(c,u)<=(c.buildings.depot?70:35)).sort((a,b)=>dist(a,u)-dist(b,u))[0];
+   u.supplied=d.supply===0||!!(c&&c.stock.goods>=d.supply);
+   if(c&&u.supplied)c.stock.goods-=d.supply;
+   u.moved=false;u.acted=false;
+  }
+  const balance=this.money[side]+revenue-expenses;this.money[side]=Math.max(0,balance);if(balance<0)for(const u of this.units.filter(u=>u.side===side&&UNITS[u.kind].supply>0))u.supplied=false;this.last[side]={revenue,expenses,production,deficit:Math.max(0,-balance)};
+  this.turn=OTHER(side);if(this.turn==='w'){
+   this.round++;
+   this.market={build:80+Math.floor(hash(this.round,1,this.seed)*46),food:75+Math.floor(hash(this.round,2,this.seed)*61),goods:85+Math.floor(hash(this.round,3,this.seed)*41)};
+  }
+  return true;
+ }
+ snapshot(){return {seed:this.seed,cities:structuredClone(this.cities),units:structuredClone(this.units),routes:structuredClone(this.routes),bridges:[...this.world.bridges],id:this.id,turn:this.turn,round:this.round,money:{...this.money},market:{...this.market},last:structuredClone(this.last),log:this.log.slice(),winner:this.winner};}
+ static restore(s){
+  const g=new GrandGame(s.seed);for(const k of ['cities','units','routes','id','turn','round','money','market','last','log','winner'])g[k]=structuredClone(s[k]);
+  g.world.cities=g.cities;g.world.bridges=new Set(s.bridges);return g;
+ }
+}
+// Simple offline campaign opponent, using only the public game actions.
+export function botTurn(g){
+ const s=g.turn,cs=own(g,s);
+ for(const c of cs){
+  if(g.money[s]<400)for(const r of ['goods','wood','ore'])if(c.stock[r]>=35)g.marketSell(c.id,r,15);
+  if(c.queue.length)continue;
+  const plan=['farm','barracks','academy','lumber','mine','factory','airfield','station','depot',...(c.kind==='port'?['port']:[])];
+  const b=plan.find(b=>!c.buildings[b]);if(b&&g.build(c.id,b))continue;
+  const recruit=g.units.find(u=>u.side===s&&u.kind==='recruit'&&!u.carriedBy&&dist(u,c)<=3&&!u.training);
+  if(recruit&&g.train(c.id,'infantry',recruit.id))continue;
+  const troops=g.units.filter(u=>u.side===s);
+  if(troops.length>=45)continue;
+  const count=k=>troops.filter(u=>u.kind===k).length;
+  const options=[];
+  if(c.buildings.station&&count('train')<2)options.push('train');
+  if(c.buildings.port&&count('ship')<2)options.push('ship');
+  if(c.buildings.airfield){
+   if(count('transport')<2)options.push('transport');
+   if(count('fighter')<2)options.push('fighter');
+   if(count('drone')<3)options.push('drone');
+  }
+  if(c.buildings.factory){if(count('aa')<2)options.push('aa');if(count('tank')<4)options.push('tank');}
+  options.push('recruit');
+  for(const k of options)if(g.train(c.id,k))break;
+ }
+ for(const u of g.units.filter(u=>u.side===s&&!u.training&&!u.carriedBy)){
+  if(g.winner)break;
+  const d=UNITS[u.kind];
+  if(d.capacity){
+   if(!u.route){const from=cs.find(c=>c.x===u.x&&c.y===u.y),facility=u.kind==='ship'?'port':'station';
+    const to=cs.find(c=>c!==from&&c.buildings[facility]&&(u.kind==='ship'||c.home===from?.home));
+    if(from&&to)g.route(u.id,from.id,to.id,'goods');
+   }continue;
+  }
+  const enemy=g.units.find(v=>v.side!==s&&!v.carriedBy&&dist(u,v)<=d.range);if(enemy&&g.attack(u.id,enemy.id))continue;
+  const cities=g.cities.filter(c=>c.owner!==s&&c.home===s).sort((a,b)=>dist(u,a)-dist(u,b));
+  const c=cities[0];if(!c||u.kind==='recruit')continue;
+  if(g.capture(u.id,c.id))continue;
+  const speed=d.speed;
+  for(const n of [speed,Math.floor(speed/2),1]){
+   const x=u.x+clamp(c.x-u.x,-n,n),y=u.y+clamp(c.y-u.y,-n,n);
+   if(g.move(u.id,x,y)||g.move(u.id,x,u.y)||g.move(u.id,u.x,y))break;
+  }
+ }
+ if(!g.winner)g.endTurn();
+}
