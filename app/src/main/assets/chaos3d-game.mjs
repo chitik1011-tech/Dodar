@@ -1,5 +1,5 @@
 // Separate 3D rules. Preserve the existing planar variant exactly.
-import {SIZE,CELLS as PLANE,TYPES,initialBoard,pseudo,isRoyal,opposite,freshPowers,square} from './meme-game.mjs';
+import {SIZE,CELLS as PLANE,TYPES,initialBoard,pseudo,isRoyal,opposite,freshPowers,square,checkedKings} from './meme-game.mjs';
 export const LEVELS=3, CELLS=PLANE*LEVELS;
 export const layer=i=>Math.floor(i/PLANE);
 export const coord=i=>({x:i%SIZE,z:Math.floor((i%PLANE)/SIZE),y:layer(i)});
@@ -23,11 +23,18 @@ export function pseudo3D(b,from,attack=false){
  return result;
 }
 export function checked3D(b,color){
- const kings=new Set(),hit=new Set();
- for(let i=0;i<CELLS;i++)if(b[i]?.[0]===color&&isRoyal(b[i]))kings.add(i);
- for(let i=0;i<CELLS;i++)if(b[i]?.[0]===opposite(color)){
-  for(const to of pseudo3D(b,i,true))if(kings.has(to))hit.add(to);
-  if(hit.size===kings.size)break;
+ const hit=new Set(),enemy=opposite(color);
+ for(let y=0;y<LEVELS;y++){
+  const base=y*PLANE,plane=b.slice(base,base+PLANE);
+  for(const k of checkedKings(plane,color))hit.add(base+k);
+  for(let i=0;i<PLANE;i++)if(plane[i]?.[0]===color&&isRoyal(plane[i])){
+   const {x,z}=coord(base+i);
+   for(const dy of [-1,1]){
+    const straight=b[at(x,z,y+dy)];
+    if(straight?.[0]===enemy&&straight[1]!=='j')hit.add(base+i);
+    for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]])if(b[at(x+dx,z+dz,y+dy)]===enemy+'j')hit.add(base+i);
+   }
+  }
  }
  return [...hit];
 }
