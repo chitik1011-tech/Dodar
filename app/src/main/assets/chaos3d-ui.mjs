@@ -34,8 +34,8 @@ function render(animate=false){
   if(b.dataset.drawn!==(p||'')){b.replaceChildren();if(p){const img=document.createElement('img');img.src=image(p);img.alt='';b.append(img);}b.dataset.drawn=p||'';}
  }
  if(scene&&!gridView&&!sceneFailed)scene.setState(game.board,active,selected,targets,checked,last,animate&&clock.seconds!==60);
- for(const [id,c] of [['worldWhitePowers','w'],['worldBlackPowers','b']])$(id).textContent='Удар '+Number(game.powers[c].kill)+' · Телепорт '+Number(game.powers[c].teleport);
- for(const [id,k] of [['worldKill','kill'],['worldTeleport','teleport']]){$(id).disabled=!canAct()||!game.powers[game.turn][k];$(id).setAttribute('aria-pressed',String(ability===k));}
+ for(const [id,c] of [['worldWhitePowers','w'],['worldBlackPowers','b']])$(id).textContent='Удар '+Number(game.powers[c].kill);
+ for(const [id,k] of [['worldKill','kill']]){$(id).disabled=!canAct()||!game.powers[game.turn][k];$(id).setAttribute('aria-pressed',String(ability===k));}
  $('worldDown').disabled=!canAct()||selected===null||ability==='kill'||!targets.some(t=>layer(t)===layer(selected)-1);
  $('worldUp').disabled=!canAct()||selected===null||ability==='kill'||!targets.some(t=>layer(t)===layer(selected)+1);
  $('worldUndo').disabled=!game.history.length||!!clock.flag;
@@ -68,7 +68,7 @@ function play(from,to,kind=null){
 function schedule(){
  busy=true;const job=++token;
  const finish=m=>{if(job!==token||!playing||ended)return;worker?.terminate();worker=null;busy=false;if(tick())return;if(m)play(m.from??null,m.to,m.kind||null);else{ended=game.outcome();render();}};
- try{worker=new Worker('./chaos3d-worker.mjs',{type:'module'});worker.onmessage=e=>finish(e.data);worker.onerror=()=>{if(job===token)finish(game.moves()[0]||game.ability('kill')[0]||game.ability('teleport')[0]||null);};worker.postMessage({board:game.board,color:game.turn,powers:game.powers});}
+ try{worker=new Worker('./chaos3d-worker.mjs',{type:'module'});worker.onmessage=e=>finish(e.data);worker.onerror=()=>{if(job===token)finish(game.moves()[0]||game.ability('kill')[0]||null);};worker.postMessage({board:game.board,color:game.turn,powers:game.powers});}
  catch{setTimeout(()=>{if(job===token)finish(bot3D(game.board,game.turn,game.powers));},0);}
 }
 $('worldMode').onclick=e=>{const b=e.target.closest('[data-mode]');if(!b)return;mode=b.dataset.mode;for(const x of $('worldMode').children){x.classList.toggle('active',x===b);x.setAttribute('aria-pressed',String(x===b));}};
@@ -76,7 +76,7 @@ $('worldStart').onclick=()=>{stop();game=new Chaos3D();active=1;selected=null;ab
 $('worldReset').onclick=()=>{stop();playing=false;clock.pause();selected=null;ability=null;$('worldSetup').hidden=false;$('worldGame').hidden=true;};
 $('worldLevels').onclick=e=>{const b=e.target.closest('[data-level]');if(b){active=Number(b.dataset.level);render();}};
 for(const [id,delta] of [['worldDown',-1],['worldUp',1]])$(id).onclick=()=>{if(selected===null)return;const y=layer(selected)+delta;if(y<0||y>=LEVELS)return;const targets=choices().filter(m=>layer(m.to)===y);if(!targets.length)return;active=y;if(targets.length===1&&ability!=='teleport')play(selected,targets[0].to,ability);else render();};
-for(const [id,k] of [['worldKill','kill'],['worldTeleport','teleport']])$(id).onclick=()=>{if(!canAct())return;ability=ability===k?null:k;selected=null;render();};
+for(const [id,k] of [['worldKill','kill']])$(id).onclick=()=>{if(!canAct())return;ability=ability===k?null:k;selected=null;render();};
 $('worldCancel').onclick=()=>{selected=null;ability=null;render();};
 $('worldUndo').onclick=()=>{if(!game.history.length||clock.flag)return;stop();let n=0;if(game.undo())n++;if(mode==='bot'&&game.turn==='b'&&game.undo())n++;selected=null;ability=null;ended=null;active=game.history.length?layer(game.history.at(-1).move.to):1;clock.undo(n,game.turn);render();};
 $('worldLeft').onclick=()=>scene?.orbit(-Math.PI/6);$('worldRight').onclick=()=>scene?.orbit(Math.PI/6);$('worldNear').onclick=()=>scene?.zoom(.83);$('worldFar').onclick=()=>scene?.zoom(1.2);$('worldTop').onclick=()=>scene?.top();
