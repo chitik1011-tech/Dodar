@@ -69,3 +69,7 @@ In a local friend game, the optional rotation setting turns all piece artwork by
 ## Meme pieces (0.9)
 
 Three original offline SVG sets — cats, capybaras and pixel characters — join the classic and modern sets. Select a theme using illustrated cards before a bot or friend match. All roles have distinct headgear and role labels, and the two colors have contrasting palettes. Dragging, promotion and piece-only rotation use the same artwork.
+
+## Meme chess variant (0.10)
+
+Open New game → Мем-шахматы for a separate offline variant with new movement rules. Cat combines rook and knight; capybara slides up to three diagonally or steps orthogonally; frog jumps exactly two squares in any direction; pixel moves like a knight or steps orthogonally. Kings and pawns have standard basic moves; no castling or en passant. Pawns promote to any new role. Check, checkmate, stalemate, threefold repetition and a 50-move draw are supported. Independent two-ply local bot (no rated Elo), same-device friend mode, time controls and optional piece rotation. Variant uses tap-to-move and its own history; classic Stockfish hints, analysis and PGN do not apply. Returning to classic chess ends the variant session.
